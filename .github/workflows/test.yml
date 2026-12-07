@@ -179,7 +179,7 @@ jobs:
         working-directory: pkg/test
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright install chromium
+        run: pnpm exec playwright install --with-deps chromium
         working-directory: pkg/test
 
       - name: Build and start servers
