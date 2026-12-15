@@ -1,26 +1,36 @@
 import { test, expect } from '../fixtures.js'
-
-// Helper to find bucket on any page (handles pagination)
-async function findBucketOnPage(page: any, bucketName: string, maxPages = 5): Promise<boolean> {
-  for (let i = 0; i < maxPages; i++) {
-    const bucket = page.getByText(bucketName, { exact: true })
-    if (await bucket.isVisible({ timeout: 2000 }).catch(() => false)) {
-      return true
-    }
-    // Try clicking Next button if available
-    const nextBtn = page.getByRole('button', { name: 'Next' })
-    if (await nextBtn.isEnabled({ timeout: 1000 }).catch(() => false)) {
-      await nextBtn.click()
-      await page.waitForTimeout(500)
-    } else {
-      break
-    }
-  }
-  return false
-}
+import {
+  bucketRow,
+  deleteBucketViaFloci,
+  findBucketRow,
+  folderDeleteButton,
+  folderRow,
+  gotoBucketList,
+  isObjectsListResponse,
+  isPutObjectResponse,
+  openBucketFromList,
+  PROXY_URL,
+  setBucketsPerPage,
+  switchViewMode,
+  waitForObjectsListAfter,
+} from '../helpers/s3.js'
 
 test.describe('S3', () => {
   test.describe.configure({ timeout: 20000 })
+
+  let seedBucket: string
+
+  test.beforeEach(async ({ page }) => {
+    seedBucket = `test-e2e-seed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const res = await page.request.post(`${PROXY_URL}/s3/buckets`, { data: { Bucket: seedBucket } })
+    expect(res.ok()).toBe(true)
+  })
+
+  test.afterEach(async ({ page }) => {
+    if (seedBucket) {
+      await deleteBucketViaFloci(page, seedBucket)
+    }
+  })
 
   test('navigate to S3 service page', async ({ page }) => {
     await page.goto('/#/services/s3')
@@ -67,16 +77,16 @@ test.describe('S3', () => {
     await page.getByRole('button', { name: '+ Create Bucket' }).first().click()
     await page.getByPlaceholder('Enter bucket name').fill(bucketName)
     await page.getByRole('button', { name: 'Create', exact: true }).click()
-    
-    // Wait for success message
-    await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
-    
-    // Wait for modal to close and list to refresh
-    await page.waitForLoadState('domcontentloaded')
-    
-    // Verify bucket appears in list (search across pages if needed)
-    const found = await findBucketOnPage(page, bucketName)
-    expect(found).toBe(true)
+
+    try {
+      // Wait for success message
+      await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
+      await setBucketsPerPage(page, '50')
+      // Verify bucket appears in list
+      await expect(bucketRow(page, bucketName)).toBeVisible({ timeout: 10000 })
+    } finally {
+      await deleteBucketViaFloci(page, bucketName)
+    }
   })
 
   test('create bucket with CORS enabled', async ({ page }) => {
@@ -89,15 +99,14 @@ test.describe('S3', () => {
     await page.getByPlaceholder('Enter bucket name').fill(bucketName)
     await page.getByLabel('Enable CORS').check()
     await page.getByRole('button', { name: 'Create', exact: true }).click()
-    
-    await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
-    
-    // Wait for modal to close and list to refresh
-    await page.waitForLoadState('domcontentloaded')
-    
-    // Verify bucket appears in list (search across pages if needed)
-    const found = await findBucketOnPage(page, bucketName)
-    expect(found).toBe(true)
+
+    try {
+      await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
+      await setBucketsPerPage(page, '50')
+      await expect(bucketRow(page, bucketName)).toBeVisible({ timeout: 10000 })
+    } finally {
+      await deleteBucketViaFloci(page, bucketName)
+    }
   })
 
   test('create bucket with advanced options visible', async ({ page }) => {
@@ -138,15 +147,14 @@ test.describe('S3', () => {
     await page.getByLabel('Enable Versioning').check()
     
     await page.getByRole('button', { name: 'Create', exact: true }).click()
-    
-    await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
-    
-    // Wait for modal to close and list to refresh
-    await page.waitForLoadState('domcontentloaded')
-    
-    // Verify bucket appears in list (search across pages if needed)
-    const found = await findBucketOnPage(page, bucketName)
-    expect(found).toBe(true)
+
+    try {
+      await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
+      await setBucketsPerPage(page, '50')
+      await expect(bucketRow(page, bucketName)).toBeVisible({ timeout: 10000 })
+    } finally {
+      await deleteBucketViaFloci(page, bucketName)
+    }
   })
 
   test('create bucket with tags', async ({ page }) => {
@@ -173,15 +181,14 @@ test.describe('S3', () => {
     await valueInputs.first().fill('test')
     
     await page.getByRole('button', { name: 'Create', exact: true }).click()
-    
-    await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
-    
-    // Wait for modal to close and list to refresh
-    await page.waitForLoadState('domcontentloaded')
-    
-    // Verify bucket appears in list (search across pages if needed)
-    const found = await findBucketOnPage(page, bucketName)
-    expect(found).toBe(true)
+
+    try {
+      await expect(page.getByText(`Bucket "${bucketName}" created successfully`)).toBeVisible({ timeout: 10000 })
+      await setBucketsPerPage(page, '50')
+      await expect(bucketRow(page, bucketName)).toBeVisible({ timeout: 10000 })
+    } finally {
+      await deleteBucketViaFloci(page, bucketName)
+    }
   })
 
   test('select bucket to view objects', async ({ page }) => {
@@ -304,32 +311,36 @@ test.describe('S3', () => {
   })
 
   test('toggle versioning on existing bucket', async ({ page }) => {
-    await page.goto('/#/services/s3')
-    await page.waitForLoadState('domcontentloaded')
-    await page.waitForTimeout(2000)
+    const bucketName = `test-e2e-versioned-toggle-${Date.now()}`
+    const created = await page.request.post(`${PROXY_URL}/s3/buckets`, { data: { Bucket: bucketName } })
+    expect(created.ok()).toBe(true)
+    const versioned = await page.request.put(`${PROXY_URL}/s3/buckets/${bucketName}/versioning`, {
+      data: { VersioningConfiguration: { Status: 'Enabled' } },
+    })
+    expect(versioned.ok()).toBe(true)
+    try {
+      await gotoBucketList(page)
+      const row = await findBucketRow(page, bucketName)
+      await row.getByText(bucketName, { exact: true }).click()
 
-    // Find a versioned bucket (has "Disable" button) — look for "versioned" in name
-    const versionedBucket = page.locator('.border.rounded-lg span.font-medium').filter({ hasText: /versioned/ }).first()
-    await expect(versionedBucket).toBeVisible({ timeout: 10000 })
-    await versionedBucket.click()
-    await page.waitForLoadState('domcontentloaded')
-    await page.waitForTimeout(1500)
+      // Find the "Disable" button in the versioning section
+      const disableBtn = row.getByRole('button', { name: 'Disable', exact: true })
+      await expect(disableBtn).toBeVisible({ timeout: 10000 })
 
-    // Find the "Disable" button in the versioning section
-    const disableBtn = page.getByRole('button', { name: 'Disable' }).first()
-    if (!await disableBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      test.skip('Disable button not found — versioning may not be enabled on any bucket')
-      return
+      const toggleResponse = page.waitForResponse(res => {
+        const u = new URL(res.url())
+        return decodeURIComponent(u.pathname) === `/s3/buckets/${bucketName}/versioning` && res.request().method() === 'PUT'
+      })
+      // Click Disable
+      await disableBtn.click()
+      const toggleRes = await toggleResponse
+      expect(toggleRes.ok()).toBe(true)
+
+      // Verify button changed to "Enable"
+      await expect(row.getByRole('button', { name: 'Enable', exact: true })).toBeVisible({ timeout: 8000 })
+    } finally {
+      await deleteBucketViaFloci(page, bucketName)
     }
-
-    // Click Disable
-    await disableBtn.click()
-    await page.waitForLoadState('domcontentloaded')
-    await page.waitForTimeout(1000)
-
-    // Verify button changed to "Enable"
-    const enableBtn = page.getByRole('button', { name: 'Enable' }).first()
-    await expect(enableBtn).toBeVisible({ timeout: 8000 })
   })
 
   test('open lifecycle modal from bucket details', async ({ page }) => {
@@ -355,59 +366,51 @@ test.describe('S3', () => {
   })
 
   test('add lifecycle rule from modal', async ({ page }) => {
-    await page.goto('/#/services/s3')
-    await page.waitForLoadState('domcontentloaded')
-    await page.waitForTimeout(2000)
-
-    // Expand first bucket
-    const bucketName = page.locator('.border.rounded-lg span.font-medium').first()
-    await expect(bucketName).toBeVisible({ timeout: 10000 })
-    await bucketName.click()
-    await page.waitForLoadState('domcontentloaded')
-    await page.waitForTimeout(1500)
+    const lifecyclePath = `/s3/buckets/${seedBucket}/lifecycle`
+    await gotoBucketList(page)
+    const row = await findBucketRow(page, seedBucket)
+    await row.getByText(seedBucket, { exact: true }).click()
 
     // Click Manage Lifecycle
-    const lifecycleBtn = page.getByText('Manage Lifecycle').first()
-    await expect(lifecycleBtn).toBeVisible({ timeout: 8000 })
+    const lifecycleBtn = row.getByRole('button', { name: 'Manage Lifecycle', exact: true })
+    await expect(lifecycleBtn).toBeVisible({ timeout: 10000 })
+    const lifecycleLoaded = page.waitForResponse(res => new URL(res.url()).pathname === lifecyclePath && res.request().method() === 'GET')
     await lifecycleBtn.click()
-    await page.waitForTimeout(1000)
+    const loadedRes = await lifecycleLoaded
+    expect(loadedRes.ok()).toBe(true)
 
     // Verify dialog opened
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible({ timeout: 10000 })
 
     // Click Add Rule button to show form
-    const addRuleBtn = page.getByText('Add Rule').first()
-    await addRuleBtn.click({ timeout: 5000, force: true })
-    await page.waitForTimeout(1000)
+    await dialog.getByRole('button', { name: 'Add Rule', exact: true }).click()
+    const ruleId = `e2e-rule-${Date.now()}`
 
     // Fill Rule ID (placeholder "e.g., ExpireLogs")
-    const idInput = page.locator('input[placeholder*="ExpireLogs"]').first()
-    if (await idInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await idInput.fill(`e2e-rule-${Date.now()}`, { force: true })
-    }
-
+    await dialog.getByPlaceholder('e.g., ExpireLogs').fill(ruleId)
     // Fill Prefix Filter (placeholder "e.g., logs/")
-    const prefixInput = page.locator('input[placeholder*="logs/"]').first()
-    if (await prefixInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await prefixInput.fill('test-prefix/', { force: true })
-    }
-
+    await dialog.getByPlaceholder('e.g., logs/').fill('test-prefix/')
     // Fill Expiration Days (placeholder "e.g., 30")
-    const daysInput = page.locator('input[placeholder*="30"]').first()
-    if (await daysInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await daysInput.fill('30', { force: true })
-    }
+    await dialog.getByPlaceholder('e.g., 30').fill('30')
 
-    // Click Save Changes
-    const saveBtn = page.getByText('Save Changes').first()
-    if (await saveBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await saveBtn.click({ force: true })
-      await page.waitForTimeout(2000)
+    // Submit the rule (emits save immediately)
+    const lifecycleSaved = page.waitForResponse(res => new URL(res.url()).pathname === lifecyclePath && res.request().method() === 'PUT')
+    await dialog.getByRole('button', { name: 'Add Rule', exact: true }).click()
+    const savedRes = await lifecycleSaved
+    expect(savedRes.ok()).toBe(true)
+    await expect(dialog).not.toBeVisible({ timeout: 5000 })
 
-      // Modal should close or show success
-      await expect(dialog).not.toBeVisible({ timeout: 10000 }).catch(() => {})
-    }
+    // API verify: saved rule matches the filled values
+    const verifyRes = await page.request.get(`${PROXY_URL}/s3/buckets/${seedBucket}/lifecycle`)
+    const verifyJson = await verifyRes.json()
+    expect(verifyJson.Rules).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ID: ruleId,
+        Filter: expect.objectContaining({ Prefix: 'test-prefix/' }),
+        Expiration: expect.objectContaining({ Days: 30 }),
+      }),
+    ]))
   })
 
   test('delete lifecycle rules', async ({ page }) => {
@@ -450,13 +453,14 @@ test.describe('S3', () => {
 
   test('folder upload preserves nested keys', async ({ page }) => {
     const bucketName = `test-folder-${Date.now()}`
-    await page.request.post('http://localhost:8081/s3/buckets', { data: { Bucket: bucketName } })
+    const uploadedKeys = ['folder1/file1.txt', 'folder1/file2.txt', 'folder1/folder2/file3.txt', 'folder1/folder2/file4.txt']
+    const created = await page.request.post(`${PROXY_URL}/s3/buckets`, { data: { Bucket: bucketName } })
+    expect(created.ok()).toBe(true)
     try {
-      await page.goto('/#/services/s3')
-      await page.waitForLoadState('domcontentloaded')
-      await page.locator('.border.rounded-lg').filter({ hasText: bucketName }).getByRole('button', { name: 'View Objects' }).click()
-      await page.waitForLoadState('domcontentloaded')
+      await openBucketFromList(page, bucketName)
       await page.locator('input[type=file][webkitdirectory]').waitFor({ state: 'attached', timeout: 5000 })
+      const putResponses = uploadedKeys.map(key => page.waitForResponse(res => isPutObjectResponse(res, bucketName, key)))
+      const listAfterUpload = page.waitForResponse(res => isObjectsListResponse(res, bucketName))
       await page.evaluate(() => {
         const input = document.querySelector('input[type=file][webkitdirectory]') as HTMLInputElement
         const dt = new DataTransfer()
@@ -474,21 +478,37 @@ test.describe('S3', () => {
         input.files = dt.files
         input.dispatchEvent(new Event('change', { bubbles: true }))
       })
+      for (const response of await Promise.all(putResponses)) {
+        expect(response.ok()).toBe(true)
+      }
+      const listResponse = await listAfterUpload
+      expect(listResponse.ok()).toBe(true)
+      await expect(page.getByText('4 file(s) uploaded successfully')).toBeVisible({ timeout: 5000 })
       // Switch to "All files" mode to see full paths (folder nav hides nested files)
-      const main = page.locator('main')
-      const viewSelect = main.locator('select').first()
-      await viewSelect.selectOption('All files')
-      await page.waitForLoadState('networkidle')
+      await switchViewMode(page, bucketName, 'All files')
       await expect(page.getByText('folder1/file1.txt', { exact: true })).toBeVisible({ timeout: 5000 })
       await expect(page.getByText('folder1/folder2/file3.txt', { exact: true })).toBeVisible({ timeout: 5000 })
-      await expect(page.getByText('4 file(s) uploaded successfully')).toBeVisible({ timeout: 5000 })
     } finally {
-      await page.request.delete(`http://localhost:8081/s3/buckets/${bucketName}`).catch(() => {})
+      await deleteBucketViaFloci(page, bucketName, uploadedKeys)
     }
   })
 })
 
 test.describe('Pagination', () => {
+  let paginationSeedBucket: string
+
+  test.beforeEach(async ({ page }) => {
+    paginationSeedBucket = `test-e2e-page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const res = await page.request.post(`${PROXY_URL}/s3/buckets`, { data: { Bucket: paginationSeedBucket } })
+    expect(res.ok()).toBe(true)
+  })
+
+  test.afterEach(async ({ page }) => {
+    if (paginationSeedBucket) {
+      await deleteBucketViaFloci(page, paginationSeedBucket)
+    }
+  })
+
   test('shows per-page selector', async ({ page }) => {
     await page.goto('/#/services/s3')
     await page.waitForLoadState('domcontentloaded')
@@ -527,43 +547,29 @@ test.describe('Pagination', () => {
 
 test.describe('S3 folder navigation', () => {
   test.describe.configure({ timeout: 10000 })
-  const PROXY = process.env.PROXY_URL || 'http://localhost:8081'
+  const PROXY = PROXY_URL
+  const SEEDED_KEYS = ['a/b/c.txt', 'a/d.txt', 'root.txt', 'empty/']
 
   async function seedBucket(page: any, bucket: string) {
-    await page.request.post(`${PROXY}/s3/buckets`, { data: { Bucket: bucket } })
-    await page.request.post(`${PROXY}/s3/buckets/${bucket}/objects`, { data: { Key: 'a/b/c.txt', Body: 'nested c' } })
-    await page.request.post(`${PROXY}/s3/buckets/${bucket}/objects`, { data: { Key: 'a/d.txt', Body: 'file d' } })
-    await page.request.post(`${PROXY}/s3/buckets/${bucket}/objects`, { data: { Key: 'root.txt', Body: 'root file' } })
-    await page.request.post(`${PROXY}/s3/buckets/${bucket}/objects`, { data: { Key: 'empty/', Body: '' } })
+    const requests = [
+      { path: '/s3/buckets', data: { Bucket: bucket } },
+      { path: `/s3/buckets/${bucket}/objects`, data: { Key: 'a/b/c.txt', Body: 'nested c' } },
+      { path: `/s3/buckets/${bucket}/objects`, data: { Key: 'a/d.txt', Body: 'file d' } },
+      { path: `/s3/buckets/${bucket}/objects`, data: { Key: 'root.txt', Body: 'root file' } },
+      { path: `/s3/buckets/${bucket}/objects`, data: { Key: 'empty/', Body: '' } },
+    ]
+    for (const request of requests) {
+      const res = await page.request.post(`${PROXY}${request.path}`, { data: request.data })
+      expect(res.ok()).toBe(true)
+    }
   }
 
-  const FLOCI = 'http://localhost:4566'
   async function cleanupBucket(page: any, bucket: string) {
-    // Use Floci directly — proxy {key} route can't match keys with '/'
-    await page.request.delete(`${FLOCI}/${bucket}/a/b/c.txt`).catch(() => {})
-    await page.request.delete(`${FLOCI}/${bucket}/a/d.txt`).catch(() => {})
-    await page.request.delete(`${FLOCI}/${bucket}/root.txt`).catch(() => {})
-    await page.request.delete(`${FLOCI}/${bucket}/empty/`).catch(() => {})
-    await page.request.delete(`${FLOCI}/${bucket}`).catch(() => {})
+    await deleteBucketViaFloci(page, bucket, SEEDED_KEYS)
   }
 
   async function openBucket(page: any, bucket: string) {
-    await page.goto('/#/services/s3')
-    await page.waitForLoadState('networkidle')
-    await page.reload()
-    await page.waitForLoadState('networkidle')
-    // Set per-page to 50 to avoid pagination hiding the bucket
-    const showSection = page.getByText('Show:').locator('..')
-    const perPageSelect = showSection.locator('select')
-    if (await perPageSelect.isVisible().catch(() => false)) {
-      await perPageSelect.selectOption('50')
-      await page.waitForLoadState('networkidle')
-    }
-    // Wait for bucket row, click View Objects by title
-    const bucketRow = page.locator('.border.rounded-lg').filter({ hasText: bucket })
-    await expect(bucketRow).toBeVisible({ timeout: 5000 })
-    await bucketRow.locator('button[title="View Objects"]').click()
-    await page.waitForLoadState('networkidle')
+    await openBucketFromList(page, bucket)
   }
 
   test('root listing: folders above files, relative names', async ({ page }) => {
@@ -593,14 +599,12 @@ test.describe('S3 folder navigation', () => {
       await openBucket(page, bucket)
       const main = page.locator('main')
       // Click folder 'a' - button contains text "a" as first element
-      await main.getByText('a', { exact: true }).click()
-      await page.waitForLoadState('networkidle')
+      await waitForObjectsListAfter(page, bucket, () => main.getByText('a', { exact: true }).click())
       await expect(main.getByRole('navigation')).toContainText('a')
       await expect(main.getByText('d.txt', { exact: true })).toBeVisible()
       await expect(main.getByText('c.txt', { exact: true })).not.toBeVisible()
       // Click folder 'b'
-      await main.getByText('b', { exact: true }).click()
-      await page.waitForLoadState('networkidle')
+      await waitForObjectsListAfter(page, bucket, () => main.getByText('b', { exact: true }).click())
       await expect(main.getByText('c.txt', { exact: true })).toBeVisible()
     } finally {
       await cleanupBucket(page, bucket)
@@ -613,10 +617,8 @@ test.describe('S3 folder navigation', () => {
     try {
       await openBucket(page, bucket)
       const main = page.locator('main')
-      await main.getByText('a', { exact: true }).click()
-      await page.waitForLoadState('networkidle')
-      await page.getByRole('button', { name: bucket, exact: true }).click()
-      await page.waitForLoadState('networkidle')
+      await waitForObjectsListAfter(page, bucket, () => main.getByText('a', { exact: true }).click())
+      await waitForObjectsListAfter(page, bucket, () => page.getByRole('button', { name: bucket, exact: true }).click())
       await expect(main.getByText('root.txt', { exact: true })).toBeVisible()
     } finally {
       await cleanupBucket(page, bucket)
@@ -629,15 +631,12 @@ test.describe('S3 folder navigation', () => {
     try {
       await openBucket(page, bucket)
       const main = page.locator('main')
-      const viewSelect = main.locator('select').first()
-      await viewSelect.selectOption('All files')
-      await page.waitForLoadState('networkidle')
+      await switchViewMode(page, bucket, 'All files')
       await expect(main.getByText('a/b/c.txt', { exact: true })).toBeVisible()
       await expect(main.getByText('a/d.txt', { exact: true })).toBeVisible()
       await expect(main.getByText('root.txt', { exact: true })).toBeVisible()
       await expect(main.getByText('empty', { exact: true })).toBeVisible()
-      await viewSelect.selectOption('Folders')
-      await page.waitForLoadState('networkidle')
+      await switchViewMode(page, bucket, 'Folders')
       await expect(main.getByText('a', { exact: true })).toBeVisible()
       await expect(main.getByText('empty', { exact: true })).toBeVisible()
     } finally {
@@ -651,15 +650,19 @@ test.describe('S3 folder navigation', () => {
     try {
       await openBucket(page, bucket)
       const main = page.locator('main')
-      // Folder 'a' is first alphabetically among folders
-      await main.getByRole('button', { name: 'Delete Folder', exact: true }).first().click()
+      // Delete Folder scoped to the exact folder row 'a'
+      await expect(folderRow(page, 'a')).toBeVisible()
+      await folderDeleteButton(page, 'a').click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 5000 })
       await expect(dialog).toContainText('Delete "a/"')
       await expect(dialog).toContainText('2 object')
       await expect(dialog).toContainText('cannot be undone')
       // Confirm delete
+      const listAfterDelete = page.waitForResponse(res => isObjectsListResponse(res, bucket))
       await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+      const listRes = await listAfterDelete
+      expect(listRes.ok()).toBe(true)
       // Dialog closes, folder 'a' gone
       await expect(dialog).not.toBeVisible({ timeout: 10000 })
       await expect(main.getByText('a', { exact: true })).not.toBeVisible({ timeout: 10000 })
@@ -681,7 +684,8 @@ test.describe('S3 folder navigation', () => {
     try {
       await openBucket(page, bucket)
       const main = page.locator('main')
-      await main.getByRole('button', { name: 'Delete Folder', exact: true }).first().click()
+      await expect(folderRow(page, 'a')).toBeVisible()
+      await folderDeleteButton(page, 'a').click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toBeVisible({ timeout: 5000 })
       await expect(dialog).toContainText('Delete "a/"')
