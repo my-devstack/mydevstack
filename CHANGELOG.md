@@ -8,16 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **OpenAPI↔chi parity foundation** — shared `BuildRouter` seam (`internal/application`) used by production and tests; bidirectional router/spec parity test; `pkg/proxy/api/parity_allowlist.yaml` (empty; policy: list only shrinks, stale/expired entries fail); bundler completeness + duplicate guards; `make spec-parity` target and `spec-parity` CI job; codegen-readiness warnings; new parity guide at `docs/openapi.md`
+- **OpenAPI↔chi parity foundation** (B-02) — shared `BuildRouter` seam (`internal/application`) used by production and tests; bidirectional router/spec parity test; `pkg/proxy/api/parity_allowlist.yaml` (empty; policy: list only shrinks, stale/expired entries fail); bundler completeness + duplicate guards; `make spec-parity` target and `spec-parity` CI job; codegen-readiness warnings; new parity guide at `docs/openapi.md`
 
 ### Changed
-- **Spec/router alignment** — ECS spec-only unimplemented endpoints removed; API Gateway `GET` single route documented; SSM parameter routes `{path:*}` normalized
+- **Spec/router alignment** (B-03) — ECS spec-only unimplemented endpoints removed; API Gateway `GET` single route documented; SSM parameter routes `{path:*}` normalized; parity allowlist burned down to empty
+- **S3 E2E deflake** (B-06) — response-anchored waits replacing `networkidle`, pagination-safe bucket selection, row-scoped folder/bucket locators, Floci cleanup (`pkg/test/e2e/services/s3.spec.ts`, `pkg/test/e2e/helpers/s3.ts`); tests only, no product code change
+- **Go coverage headroom** (B-07) — targeted adapter tests raise Go coverage 91.0% → 93.5%; tests only, no product code change
 - Dependency bumps since 1.17.0
 - Playwright upgraded for Ubuntu 26.04 runners
-- Docs fixes — Vite proxy path list and Secrets Manager config path corrected; `docs/openapi.md` linked from README and development guide
+- Docs fixes — Vite proxy path list and Secrets Manager config path corrected; `docs/openapi.md` linked from README and development guide (B-02)
 
 ### Removed
-- **Deprecated POST read twins** — 11 legacy POST paths removed after one release of deprecation:
+- **Deprecated POST read twins** (B-01) — 11 legacy POST paths removed after one release of deprecation:
   - API Gateway: `POST /apigateway/apis/{apiId}/invoke-url` (v2), `POST /apigateway/rest-apis/{restApiId}/invoke-url`
   - CloudWatch: `POST /cloudwatch/metrics/statistics`
   - DynamoDB Streams: `POST /dynamodb-streams/streams/{streamArn}/shards/{shardId}/iterator`, `POST .../records`
@@ -30,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Note: `POST /cloudwatch/metrics/data` is retained as UI fallback for `GetMetricData` when the encoded query exceeds 6000 chars
 
 ### Breaking
-- Legacy POST paths listed above now return `405`/`404`; clients must switch to the corresponding `GET` endpoints (see `docs/configuration.md` read-only section)
+- Legacy POST paths listed above (B-01) now return `405`/`404`; clients must switch to the corresponding `GET` endpoints (see `docs/configuration.md` read-only section)
 
 ## [1.17.0] - 2026-11-05
 

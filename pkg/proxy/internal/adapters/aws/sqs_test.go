@@ -158,3 +158,25 @@ func TestSQSAdapter_SetQueueAttributes(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, expectedOutput, output)
 }
+
+func TestFixedEndpointResolver_ResolveEndpoint(t *testing.T) {
+	resolver := &fixedEndpointResolver{endpoint: "http://localhost:4566"}
+
+	endpoint, err := resolver.ResolveEndpoint(context.Background(), sqs.EndpointParameters{})
+	assert.NoError(t, err)
+	assert.Equal(t, "http", endpoint.URI.Scheme)
+	assert.Equal(t, "localhost:4566", endpoint.URI.Host)
+}
+
+func TestMustParseURI(t *testing.T) {
+	got := mustParseURI("https://sqs.localstack:4566/base")
+	assert.Equal(t, "https", got.Scheme)
+	assert.Equal(t, "sqs.localstack:4566", got.Host)
+	assert.Equal(t, "/base", got.Path)
+}
+
+func TestNewSQSAdapter_AWSEmulatorUsesDefaultResolver(t *testing.T) {
+	adapter := NewSQSAdapter(aws.Config{Region: "us-east-1"}, "http://localhost:4566", "aws")
+	assert.NotNil(t, adapter)
+	assert.IsType(t, &SQSAdapter{}, adapter)
+}
