@@ -38,7 +38,7 @@ version_check_hours: 24
 read_only_mode: false
 ```
 
-`${VAR}` placeholders are resolved from environment variables at load time. The default config file shipped with the source tree is [`pkg/proxy/config.yaml`](../pkg/proxy/config.yaml).
+`${VAR}` placeholders are resolved from environment variables at load time. The example config file shipped with the source tree is [`pkg/proxy/config.yaml.example`](../pkg/proxy/config.yaml.example); copy it to `pkg/proxy/config.yaml` (gitignored) and adjust as needed.
 
 ## Precedence rules
 

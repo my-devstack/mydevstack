@@ -128,3 +128,59 @@ func TestKMSAdapter_GenerateRandom(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, expectedOutput, output)
 }
+
+func TestKMSAdapter_GetKeyPolicy(t *testing.T) {
+	mockClient := kmsmocks.NewKMSClientPort(t)
+	ctx := context.Background()
+	input := &kms.GetKeyPolicyInput{KeyId: aws.String("key-123"), PolicyName: aws.String("default")}
+	expectedOutput := &kms.GetKeyPolicyOutput{Policy: aws.String("{}")}
+
+	mockClient.EXPECT().GetKeyPolicy(ctx, input).Return(expectedOutput, nil)
+	adapter := &KMSAdapter{client: mockClient}
+
+	output, err := adapter.GetKeyPolicy(ctx, input)
+	assert.NoError(t, err)
+	assert.Equal(t, expectedOutput, output)
+}
+
+func TestKMSAdapter_EnableKey(t *testing.T) {
+	mockClient := kmsmocks.NewKMSClientPort(t)
+	ctx := context.Background()
+	input := &kms.EnableKeyInput{KeyId: aws.String("key-123")}
+	expectedOutput := &kms.EnableKeyOutput{}
+
+	mockClient.EXPECT().EnableKey(ctx, input).Return(expectedOutput, nil)
+	adapter := &KMSAdapter{client: mockClient}
+
+	output, err := adapter.EnableKey(ctx, input)
+	assert.NoError(t, err)
+	assert.Equal(t, expectedOutput, output)
+}
+
+func TestKMSAdapter_DisableKey(t *testing.T) {
+	mockClient := kmsmocks.NewKMSClientPort(t)
+	ctx := context.Background()
+	input := &kms.DisableKeyInput{KeyId: aws.String("key-123")}
+	expectedOutput := &kms.DisableKeyOutput{}
+
+	mockClient.EXPECT().DisableKey(ctx, input).Return(expectedOutput, nil)
+	adapter := &KMSAdapter{client: mockClient}
+
+	output, err := adapter.DisableKey(ctx, input)
+	assert.NoError(t, err)
+	assert.Equal(t, expectedOutput, output)
+}
+
+func TestKMSAdapter_ScheduleKeyDeletion(t *testing.T) {
+	mockClient := kmsmocks.NewKMSClientPort(t)
+	ctx := context.Background()
+	input := &kms.ScheduleKeyDeletionInput{KeyId: aws.String("key-123"), PendingWindowInDays: aws.Int32(7)}
+	expectedOutput := &kms.ScheduleKeyDeletionOutput{KeyId: aws.String("key-123")}
+
+	mockClient.EXPECT().ScheduleKeyDeletion(ctx, input).Return(expectedOutput, nil)
+	adapter := &KMSAdapter{client: mockClient}
+
+	output, err := adapter.ScheduleKeyDeletion(ctx, input)
+	assert.NoError(t, err)
+	assert.Equal(t, expectedOutput, output)
+}

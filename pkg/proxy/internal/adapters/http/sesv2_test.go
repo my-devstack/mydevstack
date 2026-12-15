@@ -223,3 +223,192 @@ func TestSESv2ErrorStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestSESv2_AdditionalActions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		method    string
+		path      string
+		body      string
+		setupMock func(mp *mockports.SESv2Port)
+	}{
+		{
+			name: "SendBulkEmail", method: "POST", path: "/sesv2/email/bulk", body: "{}",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().SendBulkEmail(mock.Anything, mock.Anything).Return(&sesv2.SendBulkEmailOutput{}, nil)
+			},
+		},
+		{
+			name: "ListEmailTemplates", method: "GET", path: "/sesv2/email-templates", body: "{}",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().ListEmailTemplates(mock.Anything, mock.Anything).Return(&sesv2.ListEmailTemplatesOutput{}, nil)
+			},
+		},
+		{
+			name: "GetEmailTemplate", method: "GET", path: "/sesv2/email-templates/test-template", body: "{}",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().GetEmailTemplate(mock.Anything, mock.MatchedBy(func(in *sesv2.GetEmailTemplateInput) bool {
+					return in.TemplateName != nil && *in.TemplateName == "test-template"
+				})).Return(&sesv2.GetEmailTemplateOutput{}, nil)
+			},
+		},
+		{
+			name: "CreateEmailTemplate", method: "POST", path: "/sesv2/email-templates", body: "{}",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().CreateEmailTemplate(mock.Anything, mock.Anything).Return(&sesv2.CreateEmailTemplateOutput{}, nil)
+			},
+		},
+		{
+			name: "UpdateEmailTemplate", method: "PUT", path: "/sesv2/email-templates/test-template", body: "{}",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().UpdateEmailTemplate(mock.Anything, mock.MatchedBy(func(in *sesv2.UpdateEmailTemplateInput) bool {
+					return in.TemplateName != nil && *in.TemplateName == "test-template"
+				})).Return(&sesv2.UpdateEmailTemplateOutput{}, nil)
+			},
+		},
+		{
+			name: "DeleteEmailTemplate", method: "DELETE", path: "/sesv2/email-templates/test-template", body: "{}",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().DeleteEmailTemplate(mock.Anything, mock.MatchedBy(func(in *sesv2.DeleteEmailTemplateInput) bool {
+					return in.TemplateName != nil && *in.TemplateName == "test-template"
+				})).Return(&sesv2.DeleteEmailTemplateOutput{}, nil)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mp := mockports.NewSESv2Port(t)
+			tt.setupMock(mp)
+			svc := createMockSvc(t, nil)
+			svc.EXPECT().SESv2().Return(mp)
+			handler := createHandler(svc, createTestVersionService(t))
+			r := setupTestRouter(handler)
+			w := performRequest(r, tt.method, tt.path, []byte(tt.body))
+			assert.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
+		})
+	}
+}
+
+func TestSESv2_AdditionalActionErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		method    string
+		path      string
+		setupMock func(mp *mockports.SESv2Port)
+	}{
+		{
+			name: "SendBulkEmail", method: "POST", path: "/sesv2/email/bulk",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().SendBulkEmail(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
+			},
+		},
+		{
+			name: "ListEmailTemplates", method: "GET", path: "/sesv2/email-templates",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().ListEmailTemplates(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
+			},
+		},
+		{
+			name: "GetEmailTemplate", method: "GET", path: "/sesv2/email-templates/test-template",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().GetEmailTemplate(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
+			},
+		},
+		{
+			name: "CreateEmailTemplate", method: "POST", path: "/sesv2/email-templates",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().CreateEmailTemplate(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
+			},
+		},
+		{
+			name: "UpdateEmailTemplate", method: "PUT", path: "/sesv2/email-templates/test-template",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().UpdateEmailTemplate(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
+			},
+		},
+		{
+			name: "DeleteEmailTemplate", method: "DELETE", path: "/sesv2/email-templates/test-template",
+			setupMock: func(mp *mockports.SESv2Port) {
+				mp.EXPECT().DeleteEmailTemplate(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mp := mockports.NewSESv2Port(t)
+			tt.setupMock(mp)
+			svc := createMockSvc(t, nil)
+			svc.EXPECT().SESv2().Return(mp)
+			handler := createHandler(svc, createTestVersionService(t))
+			r := setupTestRouter(handler)
+			w := performRequest(r, tt.method, tt.path, []byte("{}"))
+			assert.Equal(t, http.StatusInternalServerError, w.Code, "body=%s", w.Body.String())
+		})
+	}
+}
+
+func TestSESv2_AdditionalActionParseErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{name: "SendBulkEmail", method: "POST", path: "/sesv2/email/bulk"},
+		{name: "ListEmailTemplates", method: "GET", path: "/sesv2/email-templates"},
+		{name: "CreateEmailTemplate", method: "POST", path: "/sesv2/email-templates"},
+		{name: "UpdateEmailTemplate", method: "PUT", path: "/sesv2/email-templates/test-template"},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc := createMockSvc(t, nil)
+			handler := createHandler(svc, createTestVersionService(t))
+			r := setupTestRouter(handler)
+			w := performRequest(r, tt.method, tt.path, []byte(`{bad`))
+			assert.Equal(t, http.StatusBadRequest, w.Code, "body=%s", w.Body.String())
+		})
+	}
+}
+
+func TestSESv2_StubEndpoints(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{name: "ListSuppressedDestinations", method: "GET", path: "/sesv2/suppressed-destinations"},
+		{name: "ListDedicatedIpPools", method: "GET", path: "/sesv2/dedicated-ip-pools"},
+		{name: "GetDedicatedIpPool", method: "GET", path: "/sesv2/dedicated-ip-pools/test-pool"},
+		{name: "GetDedicatedIpWarmupAttributes", method: "GET", path: "/sesv2/dedicated-ip-pools/test-pool/warmup"},
+		{name: "ListCustomVerificationEmailTemplates", method: "GET", path: "/sesv2/custom-verification-email-templates"},
+		{name: "GetCustomVerificationEmailTemplate", method: "GET", path: "/sesv2/custom-verification-email-templates/test-template"},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc := createMockSvc(t, nil)
+			handler := createHandler(svc, createTestVersionService(t))
+			r := setupTestRouter(handler)
+			w := performRequest(r, tt.method, tt.path, nil)
+			assert.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
+		})
+	}
+}

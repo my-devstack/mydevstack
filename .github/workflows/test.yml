@@ -141,6 +141,21 @@ jobs:
       - name: Check bundle is up to date
         run: make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml
 
+  doc-links:
+    name: Doc Link Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check markdown links under docs/
+        run: node scripts/check-doc-links.mjs
+
   e2e:
     name: E2E Tests
     runs-on: ubuntu-latest

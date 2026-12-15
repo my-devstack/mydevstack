@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	mockports "github.com/my-devstack/mydevstack/pkg/proxy/mocks/ports"
 	"github.com/stretchr/testify/assert"
@@ -138,6 +139,67 @@ func TestKMSHandler(t *testing.T) {
 			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
 			}, wantStatus: http.StatusBadRequest},
 
+		// GetKeyPolicy
+		{name: "GetKeyPolicy/default-policy-name", method: "GET", path: "/kms/keys/testkey/policy", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().GetKeyPolicy(mock.Anything, mock.MatchedBy(func(in *kms.GetKeyPolicyInput) bool {
+					return aws.ToString(in.KeyId) == "testkey" && aws.ToString(in.PolicyName) == "default"
+				})).Return(&kms.GetKeyPolicyOutput{}, nil)
+			}, wantStatus: http.StatusOK},
+		{name: "GetKeyPolicy/explicit-policy-name", method: "GET", path: "/kms/keys/testkey/policy?policyName=custom", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().GetKeyPolicy(mock.Anything, mock.MatchedBy(func(in *kms.GetKeyPolicyInput) bool {
+					return aws.ToString(in.PolicyName) == "custom"
+				})).Return(&kms.GetKeyPolicyOutput{}, nil)
+			}, wantStatus: http.StatusOK},
+		{name: "GetKeyPolicy/error-returns-empty-policy", method: "GET", path: "/kms/keys/testkey/policy", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().GetKeyPolicy(mock.Anything, mock.Anything).Return(nil, errors.New("not supported"))
+			}, wantStatus: http.StatusOK},
+
+		// EnableKey
+		{name: "EnableKey/success", method: "POST", path: "/kms/keys/testkey/enable", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().EnableKey(mock.Anything, mock.Anything).Return(&kms.EnableKeyOutput{}, nil)
+			}, wantStatus: http.StatusOK},
+		{name: "EnableKey/error-returns-success", method: "POST", path: "/kms/keys/testkey/enable", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().EnableKey(mock.Anything, mock.Anything).Return(nil, errors.New("not supported"))
+			}, wantStatus: http.StatusOK},
+
+		// DisableKey
+		{name: "DisableKey/success", method: "POST", path: "/kms/keys/testkey/disable", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().DisableKey(mock.Anything, mock.Anything).Return(&kms.DisableKeyOutput{}, nil)
+			}, wantStatus: http.StatusOK},
+		{name: "DisableKey/error-returns-success", method: "POST", path: "/kms/keys/testkey/disable", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().DisableKey(mock.Anything, mock.Anything).Return(nil, errors.New("not supported"))
+			}, wantStatus: http.StatusOK},
+
+		// ScheduleKeyDeletion
+		{name: "ScheduleKeyDeletion/success", method: "POST", path: "/kms/keys/testkey/schedule-deletion", body: `{"PendingWindowInDays":7}`,
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().ScheduleKeyDeletion(mock.Anything, mock.MatchedBy(func(in *kms.ScheduleKeyDeletionInput) bool {
+					return aws.ToString(in.KeyId) == "testkey" && in.PendingWindowInDays != nil && *in.PendingWindowInDays == 7
+				})).Return(&kms.ScheduleKeyDeletionOutput{}, nil)
+			}, wantStatus: http.StatusOK},
+		{name: "ScheduleKeyDeletion/error-returns-key-id", method: "POST", path: "/kms/keys/testkey/schedule-deletion", body: "{}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+				svc.EXPECT().KMS().Return(mp)
+				mp.EXPECT().ScheduleKeyDeletion(mock.Anything, mock.Anything).Return(nil, errors.New("not supported"))
+			}, wantStatus: http.StatusOK},
+		{name: "ScheduleKeyDeletion/parse-error", method: "POST", path: "/kms/keys/testkey/schedule-deletion", body: "{invalid}",
+			setupMock: func(mp *mockports.KMSPort, svc *mockports.ProxyService) {
+			}, wantStatus: http.StatusBadRequest},
 	}
 
 	for _, tc := range cases {
