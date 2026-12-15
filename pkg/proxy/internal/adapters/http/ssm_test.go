@@ -25,7 +25,7 @@ func TestSSMActions(t *testing.T) {
 		{name: "GetParameter", method: "GET", path: "/ssm/parameters/testparam", setupMock: func(mp *mockports.SSMPort) {
 			mp.EXPECT().GetParameter(mock.Anything, mock.Anything).Return(&ssm.GetParameterOutput{}, nil)
 		}},
-		{name: "GetParameters", method: "POST", path: "/ssm/parameters/batch", setupMock: func(mp *mockports.SSMPort) {
+		{name: "GetParameters", method: "GET", path: "/ssm/parameters?names=a,b", setupMock: func(mp *mockports.SSMPort) {
 			mp.EXPECT().GetParameters(mock.Anything, mock.Anything).Return(&ssm.GetParametersOutput{}, nil)
 		}},
 		{name: "GetParametersByPath", method: "GET", path: "/ssm/parameters-by-path/testpath", setupMock: func(mp *mockports.SSMPort) {
@@ -43,7 +43,7 @@ func TestSSMActions(t *testing.T) {
 		{name: "GetParameterHistory", method: "GET", path: "/ssm/parameters/testparam/history", setupMock: func(mp *mockports.SSMPort) {
 			mp.EXPECT().GetParameterHistory(mock.Anything, mock.Anything).Return(&ssm.GetParameterHistoryOutput{}, nil)
 		}},
-		{name: "ListTagsForResource", method: "POST", path: "/ssm/tags/list", setupMock: func(mp *mockports.SSMPort) {
+		{name: "ListTagsForResource", method: "GET", path: "/ssm/tags?resourceId=x&resourceType=Parameter", setupMock: func(mp *mockports.SSMPort) {
 			mp.EXPECT().ListTagsForResource(mock.Anything, mock.Anything).Return(&ssm.ListTagsForResourceOutput{}, nil)
 		}},
 		{name: "AddTagsToResource", method: "POST", path: "/ssm/tags", setupMock: func(mp *mockports.SSMPort) {
@@ -68,23 +68,6 @@ func TestSSMActions(t *testing.T) {
 			assert.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
 		})
 	}
-}
-
-// TestSSM_GetParameters_Direct tests the getParameters handler directly.
-func TestSSM_GetParameters_Direct(t *testing.T) {
-	t.Parallel()
-
-	mp := mockports.NewSSMPort(t)
-	mp.EXPECT().GetParameters(mock.Anything, mock.Anything).Return(&ssm.GetParametersOutput{}, nil)
-	svc := createMockSvc(t, nil)
-	svc.EXPECT().SSM().Return(mp)
-	handler := createHandler(svc, createTestVersionService(t))
-
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/ssm", bytes.NewReader([]byte("{}")))
-
-	handler.getParameters(w, req)
-	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 // TestSSM_GetParametersByPath_Direct tests the getParametersByPath handler
@@ -168,7 +151,7 @@ func TestSSM_ServiceErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "GetParameters", method: "POST", path: "/ssm/parameters/batch",
+			name: "GetParameters", method: "GET", path: "/ssm/parameters?names=a",
 			setupMock: func(mp *mockports.SSMPort) {
 				mp.EXPECT().GetParameters(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
 			},
@@ -198,7 +181,7 @@ func TestSSM_ServiceErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "ListTagsForResource", method: "POST", path: "/ssm/tags/list",
+			name: "ListTagsForResource", method: "GET", path: "/ssm/tags?resourceId=x&resourceType=Parameter",
 			setupMock: func(mp *mockports.SSMPort) {
 				mp.EXPECT().ListTagsForResource(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
 			},
@@ -236,22 +219,6 @@ func TestSSM_ServiceErrors(t *testing.T) {
 // ---------------------------------------------------------------------------
 // Service error tests for shadowed actions (direct handler calls)
 // ---------------------------------------------------------------------------
-
-func TestSSM_GetParameters_ServiceError(t *testing.T) {
-	t.Parallel()
-
-	mp := mockports.NewSSMPort(t)
-	mp.EXPECT().GetParameters(mock.Anything, mock.Anything).Return(nil, errors.New("service error"))
-	svc := createMockSvc(t, nil)
-	svc.EXPECT().SSM().Return(mp)
-	handler := createHandler(svc, createTestVersionService(t))
-
-	w := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/ssm", bytes.NewReader([]byte("{}")))
-
-	handler.getParameters(w, req)
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
-}
 
 func TestSSM_GetParametersByPath_ServiceError(t *testing.T) {
 	t.Parallel()
@@ -301,12 +268,10 @@ func TestSSM_ParseErrors(t *testing.T) {
 	}
 
 	targets := []parseCase{
-		{name: "GetParameters", method: "POST", path: "/ssm/parameters/batch"},
 		{name: "GetParametersByPath", method: "GET", path: "/ssm/parameters-by-path/testpath"},
 		{name: "PutParameter", method: "POST", path: "/ssm/parameters"},
 		{name: "DescribeParameters", method: "GET", path: "/ssm/parameters"},
 		{name: "GetParameterHistory", method: "GET", path: "/ssm/parameters/testparam/history"},
-		{name: "ListTagsForResource", method: "POST", path: "/ssm/tags/list"},
 		{name: "AddTagsToResource", method: "POST", path: "/ssm/tags"},
 		{name: "RemoveTagsFromResource", method: "POST", path: "/ssm/tags/delete"},
 	}
@@ -384,67 +349,15 @@ func TestSSM_ListTagsForResource_ViaGET_MissingParams(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-// POST twins still work (regression guard)
-func TestSSM_GetParametersBatch_POST_Still200(t *testing.T) {
+func TestSSM_LegacyPOSTRemoved(t *testing.T) {
 	t.Parallel()
-	mp := mockports.NewSSMPort(t)
-	mp.EXPECT().GetParameters(mock.Anything, mock.Anything).Return(&ssm.GetParametersOutput{}, nil)
 	svc := createMockSvc(t, nil)
-	svc.EXPECT().SSM().Return(mp)
 	handler := createHandler(svc, createTestVersionService(t))
 	r := setupTestRouter(handler)
 
 	w := performRequest(r, "POST", "/ssm/parameters/batch", []byte(`{"Names":["a","b"]}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-}
+	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 
-func TestSSM_ListTagsForResource_POST_Still200(t *testing.T) {
-	t.Parallel()
-	mp := mockports.NewSSMPort(t)
-	mp.EXPECT().ListTagsForResource(mock.Anything, mock.Anything).Return(&ssm.ListTagsForResourceOutput{}, nil)
-	svc := createMockSvc(t, nil)
-	svc.EXPECT().SSM().Return(mp)
-	handler := createHandler(svc, createTestVersionService(t))
-	r := setupTestRouter(handler)
-
-	w := performRequest(r, "POST", "/ssm/tags/list", []byte(`{"ResourceId":"x","ResourceType":"Parameter"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestSSM_DeprecatedPOST_ParametersBatch(t *testing.T) {
-	t.Parallel()
-	mp := mockports.NewSSMPort(t)
-	mp.EXPECT().GetParameters(mock.Anything, mock.Anything).Return(&ssm.GetParametersOutput{}, nil).Times(2)
-	svc := createMockSvc(t, nil)
-	svc.EXPECT().SSM().Return(mp)
-	handler := createHandler(svc, createTestVersionService(t))
-	r := setupTestRouter(handler)
-	// POST twin must carry Deprecation: true + Warning header.
-	w := performRequest(r, "POST", "/ssm/parameters/batch", []byte(`{"Names":["a"]}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performRequest(r, "GET", "/ssm/parameters?names=a", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
-}
-
-func TestSSM_DeprecatedPOST_TagsList(t *testing.T) {
-	t.Parallel()
-	mp := mockports.NewSSMPort(t)
-	mp.EXPECT().ListTagsForResource(mock.Anything, mock.Anything).Return(&ssm.ListTagsForResourceOutput{}, nil).Times(2)
-	svc := createMockSvc(t, nil)
-	svc.EXPECT().SSM().Return(mp)
-	handler := createHandler(svc, createTestVersionService(t))
-	r := setupTestRouter(handler)
-	// POST twin must carry Deprecation: true + Warning header.
-	w := performRequest(r, "POST", "/ssm/tags/list", []byte(`{"ResourceId":"x","ResourceType":"Parameter"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performRequest(r, "GET", "/ssm/tags?resourceId=x&resourceType=Parameter", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
+	w2 := performRequest(r, "POST", "/ssm/tags/list", []byte(`{"ResourceId":"x","ResourceType":"Parameter"}`))
+	assert.Equal(t, http.StatusNotFound, w2.Code)
 }

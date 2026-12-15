@@ -19,7 +19,6 @@ func (h *ProxyHandler) registerSecretsManagerRoutes(r chi.Router) {
 		r.Post("/secrets/{secretId}/rotate", h.rotateSecret)
 		r.Put("/secrets/{secretId}/value", h.putSecretValue)
 		r.Get("/secrets/{secretId}/value", h.getSecretValue)
-		r.Post("/random-password", h.getRandomPassword)
 		r.Get("/random-password", h.getRandomPasswordGET)
 	})
 }
@@ -161,19 +160,6 @@ func (h *ProxyHandler) rotateSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
-}
-
-// Deprecated: use GET /secrets-manager/random-password instead.
-// This POST twin is kept for one release and will be removed in the next minor version.
-func (h *ProxyHandler) getRandomPassword(w http.ResponseWriter, r *http.Request) {
-	markDeprecated(w, "GET /secrets-manager/random-password")
-	bodyBytes := readBody(r)
-	input := &secretsmanager.GetRandomPasswordInput{}
-	if err := parseBody(bodyBytes, input); err != nil {
-		sendError(w, http.StatusBadRequest, "Invalid request body", err)
-		return
-	}
-	h.getRandomPasswordCore(w, input)
 }
 
 // getRandomPasswordGET serves GET /secrets-manager/random-password with query params.

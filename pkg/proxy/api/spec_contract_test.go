@@ -138,46 +138,63 @@ func TestGetReadOperations(t *testing.T) {
 	}
 }
 
-// deprecatedPostTwinPaths are paths where the POST sibling of the GET is a deprecated legacy twin.
-var deprecatedPostTwinPaths = []string{
+// removedPostTwinPaths are paths whose deprecated legacy POST twin was removed.
+var removedPostTwinPaths = []string{
 	"/dynamodb-streams/streams/{streamArn}/shards/{shardId}/iterator",
 	"/dynamodb-streams/streams/{streamArn}/shards/{shardId}/records",
 	"/ecr/images/batch-get/{repositoryName}",
 	"/cloudwatch/metrics/statistics",
-	"/cloudwatch/metrics/data",
 	"/apigateway/rest-apis/{restApiId}/invoke-url",
 	"/apigateway/apis/{apiId}/invoke-url",
 	"/kinesis/streams/{streamName}/shards/{shardId}/iterator",
 	"/secrets-manager/random-password",
 }
 
-// TestDeprecatedPostTwins verifies each path has a POST sibling marked deprecated=true.
-func TestDeprecatedPostTwins(t *testing.T) {
+// TestRemovedPostTwins verifies each path has no POST sibling left in the bundled spec.
+func TestRemovedPostTwins(t *testing.T) {
 	root := loadSpec(t)
 
-	for _, path := range deprecatedPostTwinPaths {
+	for _, path := range removedPostTwinPaths {
 		t.Run(path, func(t *testing.T) {
 			methods, ok := root.Paths[path]
 			if !ok {
 				t.Fatalf("path %q not found", path)
 			}
-			post := methods["post"]
-			if post == nil {
-				t.Fatalf("path %q has no POST sibling", path)
+			if methods["post"] != nil {
+				t.Errorf("path %q: unexpected legacy POST operation still present", path)
 			}
-			if !post.Deprecated {
-				t.Errorf("path %q POST: expected deprecated=true, got false", path)
+		})
+	}
+}
+
+// removedLegacyPostPaths are legacy POST-only paths that were removed entirely.
+var removedLegacyPostPaths = []string{
+	"/ssm/parameters/batch",
+	"/ssm/tags/list",
+	"/iam/policies/get",
+}
+
+// TestRemovedLegacyPOSTPaths verifies these legacy POST-only paths no longer exist in the spec.
+func TestRemovedLegacyPOSTPaths(t *testing.T) {
+	root := loadSpec(t)
+
+	for _, path := range removedLegacyPostPaths {
+		t.Run(path, func(t *testing.T) {
+			if _, ok := root.Paths[path]; ok {
+				t.Errorf("path %q: legacy POST path still present in spec", path)
 			}
 		})
 	}
 }
 
 // nonDeprecatedPostPaths are paths where a POST operation exists but it is NOT a deprecated
-// GET twin — it is a write operation that happens to share the same path (e.g. putParameter).
+// GET twin — it is a write operation that happens to share the same path (e.g. putParameter)
+// or the retained GetMetricData POST fallback.
 var nonDeprecatedPostPaths = []string{
 	"/ssm/parameters",
 	"/ssm/tags",
 	"/iam/policies",
+	"/cloudwatch/metrics/data",
 }
 
 // TestNonDeprecatedPostOperations verifies these paths have a POST that is NOT deprecated.

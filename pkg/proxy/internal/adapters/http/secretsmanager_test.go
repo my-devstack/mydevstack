@@ -151,19 +151,11 @@ func TestSecretsManagerHandler(t *testing.T) {
 			}, wantStatus: http.StatusBadRequest},
 
 		// GetRandomPassword
-		{name: "GetRandomPassword/success", method: "POST", path: "/secrets-manager/random-password", body: "{}",
-			setupMock: func(mp *mockports.SecretsManagerPort, svc *mockports.ProxyService) {
-				svc.EXPECT().SecretsManager().Return(mp)
-				mp.EXPECT().GetRandomPassword(mock.Anything, mock.Anything).Return(&secretsmanager.GetRandomPasswordOutput{}, nil)
-			}, wantStatus: http.StatusOK},
-		{name: "GetRandomPassword/error", method: "POST", path: "/secrets-manager/random-password", body: "{}",
+		{name: "GetRandomPassword/error", method: "GET", path: "/secrets-manager/random-password", body: "{}",
 			setupMock: func(mp *mockports.SecretsManagerPort, svc *mockports.ProxyService) {
 				svc.EXPECT().SecretsManager().Return(mp)
 				mp.EXPECT().GetRandomPassword(mock.Anything, mock.Anything).Return(nil, errors.New("test error"))
 			}, wantStatus: http.StatusInternalServerError},
-		{name: "GetRandomPassword/parse-error", method: "POST", path: "/secrets-manager/random-password", body: "{invalid}",
-			setupMock: func(mp *mockports.SecretsManagerPort, svc *mockports.ProxyService) {
-			}, wantStatus: http.StatusBadRequest},
 
 		// Unknown Secrets Manager action
 		{name: "unknown action", method: "GET", path: "/secrets-manager/unknown", body: "{}",
@@ -267,39 +259,14 @@ func TestSecretsManager_GetRandomPassword_GET(t *testing.T) {
 	}
 }
 
-func TestSecretsManager_GetRandomPassword_POST_Still200(t *testing.T) {
+func TestSecretsManager_GetRandomPassword_LegacyPOSTRemoved(t *testing.T) {
 	t.Parallel()
 
 	svc := createMockSvc(t, nil)
-	mp := mockports.NewSecretsManagerPort(t)
-	svc.EXPECT().SecretsManager().Return(mp)
-	mp.EXPECT().GetRandomPassword(mock.Anything, mock.Anything).Return(&secretsmanager.GetRandomPasswordOutput{}, nil)
 	versionSvc := createTestVersionService(t)
 	handler := createHandler(svc, versionSvc)
 	r := setupTestRouter(handler)
 
 	w := performRequest(r, "POST", "/secrets-manager/random-password", []byte(`{"passwordLength": 32}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestSecretsManager_GetRandomPassword_DeprecatedPOST(t *testing.T) {
-	t.Parallel()
-
-	svc := createMockSvc(t, nil)
-	mp := mockports.NewSecretsManagerPort(t)
-	svc.EXPECT().SecretsManager().Return(mp)
-	mp.EXPECT().GetRandomPassword(mock.Anything, mock.Anything).Return(&secretsmanager.GetRandomPasswordOutput{}, nil).Times(2)
-	versionSvc := createTestVersionService(t)
-	handler := createHandler(svc, versionSvc)
-	r := setupTestRouter(handler)
-
-	// POST twin must carry Deprecation: true + Warning header.
-	w := performRequest(r, "POST", "/secrets-manager/random-password", []byte(`{"passwordLength": 32}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performRequest(r, "GET", "/secrets-manager/random-password?passwordLength=32", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
+	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 }

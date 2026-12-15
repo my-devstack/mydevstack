@@ -266,44 +266,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      tags: [Kinesis]
-      summary: Get shard iterator (deprecated)
-      description: |
-        Deprecated: use GET /kinesis/streams/{streamName}/shards/{shardId}/iterator.
-        Gets a shard iterator for reading records from a shard.
-        Accepts both camelCase and TitleCase JSON keys.
-      deprecated: true
-      operationId: getShardIteratorLegacy
-      parameters:
-        - $ref: '../common/_parameters.yaml#/components/parameters/StreamNamePath'
-        - $ref: '../common/_parameters.yaml#/components/parameters/ShardIdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetShardIteratorInput'
-      responses:
-        "200":
-          description: Shard iterator
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetShardIteratorOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   /kinesis/streams/{streamName}/shards/{shardId}/records:
     get:
       tags: [Kinesis]
@@ -891,23 +853,6 @@ components:
     # ============================================================
     # GetShardIterator
     # ============================================================
-    GetShardIteratorInput:
-      type: object
-      required: [StreamName, ShardId, ShardIteratorType]
-      properties:
-        StreamName:
-          type: string
-        ShardId:
-          type: string
-        ShardIteratorType:
-          type: string
-          enum: [AT_SEQUENCE_NUMBER, AFTER_SEQUENCE_NUMBER, TRIM_HORIZON, LATEST, AT_TIMESTAMP]
-        StartingSequenceNumber:
-          type: string
-        Timestamp:
-          type: number
-          description: Timestamp (Unix epoch) for AT_TIMESTAMP iterator
-
     GetShardIteratorOutput:
       type: object
       properties:

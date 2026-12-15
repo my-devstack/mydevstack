@@ -525,22 +525,6 @@ func TestAPIGateway_DeleteStage_V1(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-func TestAPIGateway_GetInvokeUrl_V1(t *testing.T) {
-	t.Parallel()
-	s := setupAGTestDual(t)
-	r := setupTestRouter(s.h)
-
-	s.mp.EXPECT().GetInvokeUrl(mock.Anything, "my-api", "prod").
-		Return("https://my-api.execute-api.us-east-1.amazonaws.com/prod", nil)
-
-	w := performRequest(r, "POST", "/apigateway/rest-apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var resp map[string]interface{}
-	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Contains(t, resp["invokeUrl"], "execute-api")
-}
-
 // ---------------------------------------------------------------------------
 // HTTP API v2
 // ---------------------------------------------------------------------------
@@ -979,54 +963,6 @@ func TestAPIGateway_DeleteStage_V2(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-func TestAPIGateway_GetInvokeUrl_V2(t *testing.T) {
-	t.Parallel()
-	s := setupAGTestDual(t)
-	r := setupTestRouter(s.h)
-
-	s.mpV2.EXPECT().GetInvokeUrl(mock.Anything, "my-api", "prod", "HTTP").
-		Return("https://my-api.execute-api.us-east-1.amazonaws.com/prod", nil)
-
-	w := performRequest(r, "POST", "/apigateway/apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var resp map[string]interface{}
-	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Contains(t, resp["invokeUrl"], "execute-api")
-}
-
-func TestAPIGateway_GetInvokeUrl_V2_WebSocket(t *testing.T) {
-	t.Parallel()
-	s := setupAGTestDual(t)
-	r := setupTestRouter(s.h)
-
-	s.mpV2.EXPECT().GetInvokeUrl(mock.Anything, "ws-api", "prod", "WEBSOCKET").
-		Return("wss://ws-api.execute-api.us-east-1.amazonaws.com/prod", nil)
-
-	w := performRequest(r, "POST", "/apigateway/apis/testid/invoke-url", []byte(`{"apiId":"ws-api","stageName":"prod","protocolType":"WEBSOCKET"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var resp map[string]interface{}
-	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Contains(t, resp["invokeUrl"], "wss://")
-}
-
-func TestAPIGateway_GetInvokeUrl_V2_Default(t *testing.T) {
-	t.Parallel()
-	s := setupAGTestV2(t)
-	r := setupTestRouter(s.h)
-
-	s.mpV2.EXPECT().GetInvokeUrl(mock.Anything, "my-api", "prod", "HTTP").
-		Return("https://my-api.execute-api.us-east-1.amazonaws.com/prod", nil)
-
-	w := performRequest(r, "POST", "/apigateway/apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-
-	var resp map[string]interface{}
-	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
-	assert.Contains(t, resp["invokeUrl"], "execute-api")
-}
-
 // ---------------------------------------------------------------------------
 // Unknown action
 // ---------------------------------------------------------------------------
@@ -1345,17 +1281,8 @@ func TestAPIGateway_GetInvokeUrl_V1_ServiceError(t *testing.T) {
 	s := setupAGTestDual(t)
 	r := setupTestRouter(s.h)
 	s.mp.EXPECT().GetInvokeUrl(mock.Anything, mock.Anything, mock.Anything).Return("", errors.New("service error"))
-	w := performRequest(r, "POST", "/apigateway/rest-apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
+	w := performRequest(r, "GET", "/apigateway/rest-apis/testid/invoke-url?apiId=my-api&stage=prod", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-}
-
-func TestAPIGateway_GetInvokeUrl_V1_ParseError(t *testing.T) {
-	t.Parallel()
-	svc := createMockSvc(t, nil)
-	h := createHandler(svc, createTestVersionService(t))
-	r := setupTestRouter(h)
-	w := performRequest(r, "POST", "/apigateway/rest-apis/testid/invoke-url", []byte(`{bad`))
-	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 // ---------------------------------------------------------------------------
@@ -1574,7 +1501,7 @@ func TestAPIGateway_GetInvokeUrl_V2_ServiceError(t *testing.T) {
 	s := setupAGTestDual(t)
 	r := setupTestRouter(s.h)
 	s.mpV2.EXPECT().GetInvokeUrl(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return("", errors.New("service error"))
-	w := performRequest(r, "POST", "/apigateway/apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
+	w := performRequest(r, "GET", "/apigateway/apis/testid/invoke-url?apiId=my-api&stage=prod", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
@@ -2058,38 +1985,14 @@ func TestAPIGateway_GetInvokeUrl_V2_GET_MissingStage(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-func TestAPIGateway_GetInvokeUrl_DeprecatedPOST_V1(t *testing.T) {
+func TestAPIGateway_GetInvokeUrl_LegacyPOSTRemoved(t *testing.T) {
 	t.Parallel()
 	s := setupAGTestDual(t)
 	r := setupTestRouter(s.h)
 
-	s.mp.EXPECT().GetInvokeUrl(mock.Anything, "my-api", "prod").
-		Return("https://my-api.execute-api.us-east-1.amazonaws.com/prod", nil).Times(2)
-	// POST twin must carry Deprecation: true + Warning header.
 	w := performRequest(r, "POST", "/apigateway/rest-apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performRequest(r, "GET", "/apigateway/rest-apis/testid/invoke-url?apiId=my-api&stage=prod", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
-}
+	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 
-func TestAPIGateway_GetInvokeUrl_DeprecatedPOST_V2(t *testing.T) {
-	t.Parallel()
-	s := setupAGTestDual(t)
-	r := setupTestRouter(s.h)
-
-	s.mpV2.EXPECT().GetInvokeUrl(mock.Anything, "my-api", "prod", "HTTP").
-		Return("https://my-api.execute-api.us-east-1.amazonaws.com/prod", nil).Times(2)
-	// POST twin must carry Deprecation: true + Warning header.
-	w := performRequest(r, "POST", "/apigateway/apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performRequest(r, "GET", "/apigateway/apis/testid/invoke-url?apiId=my-api&stage=prod", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
+	w2 := performRequest(r, "POST", "/apigateway/apis/testid/invoke-url", []byte(`{"apiId":"my-api","stageName":"prod"}`))
+	assert.Equal(t, http.StatusMethodNotAllowed, w2.Code)
 }

@@ -36,7 +36,6 @@ func (h *ProxyHandler) registerAPIGatewayRoutes(r chi.Router) {
 		r.Put("/apis/{apiId}/stages/{stageName}", h.updateStageV2)
 		r.Delete("/apis/{apiId}/stages/{stageName}", h.deleteStageV2)
 		r.Get("/apis/{apiId}/stages/{stageName}", h.getStageV2)
-		r.Post("/apis/{apiId}/invoke-url", h.getInvokeUrlV2)
 		r.Get("/apis/{apiId}/invoke-url", h.getInvokeUrlV2GET)
 		r.Get("/apis/{apiId}/authorizers", h.getAuthorizersV2)
 		r.Post("/apis/{apiId}/authorizers", h.createAuthorizerV2)
@@ -73,7 +72,6 @@ func (h *ProxyHandler) registerAPIGatewayRoutes(r chi.Router) {
 		r.Get("/rest-apis/{restApiId}/stages", h.getStages)
 		r.Put("/rest-apis/{restApiId}/stages/{stageName}", h.updateStage)
 		r.Delete("/rest-apis/{restApiId}/stages/{stageName}", h.deleteStage)
-		r.Post("/rest-apis/{restApiId}/invoke-url", h.getInvokeUrl)
 		r.Get("/rest-apis/{restApiId}/invoke-url", h.getInvokeUrlGET)
 		r.Get("/rest-apis/{restApiId}/authorizers", h.getAuthorizers)
 		r.Post("/rest-apis/{restApiId}/authorizers", h.createAuthorizer)
@@ -856,22 +854,6 @@ func (h *ProxyHandler) deleteStageV2(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-// Deprecated: use GET /apigateway/rest-apis/{restApiId}/invoke-url instead.
-// This POST twin is kept for one release and will be removed in the next minor version.
-func (h *ProxyHandler) getInvokeUrl(w http.ResponseWriter, r *http.Request) {
-	markDeprecated(w, "GET /apigateway/rest-apis/{restApiId}/invoke-url")
-	bodyBytes := readBody(r)
-	var bodyData struct {
-		ApiID     string `json:"apiId"`
-		StageName string `json:"stageName"`
-	}
-	if err := json.Unmarshal(bodyBytes, &bodyData); err != nil {
-		sendError(w, http.StatusBadRequest, "Invalid request body", err)
-		return
-	}
-	h.invokeUrlCore(w, bodyData.ApiID, bodyData.StageName)
-}
-
 func (h *ProxyHandler) getInvokeUrlGET(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ApiID     string `json:"apiId"`
@@ -899,23 +881,6 @@ func (h *ProxyHandler) invokeUrlCore(w http.ResponseWriter, apiID, stageName str
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"invokeUrl": url})
-}
-
-// Deprecated: use GET /apigateway/apis/{apiId}/invoke-url instead.
-// This POST twin is kept for one release and will be removed in the next minor version.
-func (h *ProxyHandler) getInvokeUrlV2(w http.ResponseWriter, r *http.Request) {
-	markDeprecated(w, "GET /apigateway/apis/{apiId}/invoke-url")
-	bodyBytes := readBody(r)
-	var bodyData struct {
-		ApiID        string `json:"apiId"`
-		StageName    string `json:"stageName"`
-		ProtocolType string `json:"protocolType"`
-	}
-	if err := json.Unmarshal(bodyBytes, &bodyData); err != nil {
-		sendError(w, http.StatusBadRequest, "Invalid request body", err)
-		return
-	}
-	h.invokeUrlV2Core(w, bodyData.ApiID, bodyData.StageName, bodyData.ProtocolType)
 }
 
 func (h *ProxyHandler) getInvokeUrlV2GET(w http.ResponseWriter, r *http.Request) {

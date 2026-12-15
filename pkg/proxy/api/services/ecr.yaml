@@ -332,55 +332,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      tags: [ECR]
-      summary: Batch get images (deprecated)
-      description: |
-        Deprecated: use GET /ecr/images/batch-get/{repositoryName}.
-        Fetches image manifests for the given image IDs. Honors
-        acceptedMediaTypes (e.g. application/vnd.oci.image.manifest.v1+json).
-        Accepts both camelCase and TitleCase JSON keys.
-      deprecated: true
-      operationId: batchGetImageLegacy
-      parameters:
-        - name: repositoryName
-          in: path
-          required: true
-          schema: { type: string }
-          description: The repository name
-          example: my-app
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchGetImageInput'
-      responses:
-        "200":
-          description: Image manifests
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BatchGetImageOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "404":
-          description: Repository not found
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   /ecr/images/batch-delete/{repositoryName}:
     post:
       tags: [ECR]
@@ -704,19 +655,6 @@ components:
           type: string
         ArtifactMediaType:
           type: string
-
-    BatchGetImageInput:
-      type: object
-      required: [ImageIds]
-      properties:
-        ImageIds:
-          type: array
-          items:
-            $ref: '#/components/schemas/ImageIdentifier'
-        AcceptedMediaTypes:
-          type: array
-          items: { type: string }
-          description: e.g. application/vnd.oci.image.manifest.v1+json
 
     BatchGetImageOutput:
       type: object

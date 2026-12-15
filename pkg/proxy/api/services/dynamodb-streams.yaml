@@ -113,44 +113,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      tags: [DynamoDB Streams]
-      summary: Get shard iterator (deprecated)
-      description: |
-        Deprecated: use GET /dynamodb-streams/streams/{streamArn}/shards/{shardId}/iterator.
-        Returns a shard iterator for reading records from a DynamoDB stream shard.
-        Accepts both camelCase and TitleCase JSON keys.
-      deprecated: true
-      operationId: getShardIteratorLegacy
-      parameters:
-        - $ref: '../common/_parameters.yaml#/components/parameters/StreamArnPath'
-        - $ref: '../common/_parameters.yaml#/components/parameters/ShardIdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetShardIteratorInput'
-      responses:
-        "200":
-          description: Shard iterator
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetShardIteratorOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   /dynamodb-streams/streams/{streamArn}/shards/{shardId}/records:
     get:
       tags: [DynamoDB Streams]
@@ -194,44 +156,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      tags: [DynamoDB Streams]
-      summary: Get records (deprecated)
-      description: |
-        Deprecated: use GET /dynamodb-streams/streams/{streamArn}/shards/{shardId}/records.
-        Returns records from a DynamoDB stream shard using a shard iterator.
-        Accepts both camelCase and TitleCase JSON keys.
-      deprecated: true
-      operationId: getRecordsLegacy
-      parameters:
-        - $ref: '../common/_parameters.yaml#/components/parameters/StreamArnPath'
-        - $ref: '../common/_parameters.yaml#/components/parameters/ShardIdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetRecordsInput'
-      responses:
-        "200":
-          description: Records retrieved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetRecordsOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
 components:
   schemas:
     # ============================================================
@@ -399,21 +323,6 @@ components:
     # ============================================================
     # GetShardIterator
     # ============================================================
-    GetShardIteratorInput:
-      type: object
-      required: [StreamArn, ShardId, ShardIteratorType]
-      properties:
-        StreamArn:
-          type: string
-          format: arn
-        ShardId:
-          type: string
-        ShardIteratorType:
-          type: string
-          enum: [TRIM_HORIZON, LATEST, AT_SEQUENCE_NUMBER, AFTER_SEQUENCE_NUMBER]
-        SequenceNumber:
-          type: string
-
     GetShardIteratorOutput:
       type: object
       properties:
@@ -423,17 +332,6 @@ components:
     # ============================================================
     # GetRecords
     # ============================================================
-    GetRecordsInput:
-      type: object
-      properties:
-        ShardIterator:
-          type: string
-        Limit:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 1000
-
     GetRecordsOutput:
       type: object
       properties:

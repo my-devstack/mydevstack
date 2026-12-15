@@ -271,7 +271,7 @@ func TestECR_BatchGetImage_Success(t *testing.T) {
 			len(in.ImageIds) == 1
 	})).Return(&ecr.BatchGetImageOutput{}, nil)
 
-	w := performECRRequest(handler, "POST", "/ecr/images/batch-get/my-repo", []byte(`{"ImageIds":[{"ImageTag":"v1"}]}`))
+	w := performECRRequest(handler, "GET", "/ecr/images/batch-get/my-repo?imageTags=v1", nil)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
@@ -280,7 +280,7 @@ func TestECR_BatchGetImage_Error(t *testing.T) {
 	_, mp, handler := setupECRTest(t)
 	mp.EXPECT().BatchGetImage(mock.Anything, mock.Anything).Return(nil, errors.New("batch get image error"))
 
-	w := performECRRequest(handler, "POST", "/ecr/images/batch-get/my-repo", []byte(`{}`))
+	w := performECRRequest(handler, "GET", "/ecr/images/batch-get/my-repo?imageTags=v1", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	var resp map[string]interface{}
 	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -309,19 +309,11 @@ func TestECR_BatchGetImage_GET_NoIds(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-func TestECR_BatchGetImage_Deprecation(t *testing.T) {
+func TestECR_BatchGetImage_LegacyPOSTRemoved(t *testing.T) {
 	t.Parallel()
-	_, mp, handler := setupECRTest(t)
-	mp.EXPECT().BatchGetImage(mock.Anything, mock.Anything).Return(&ecr.BatchGetImageOutput{}, nil).Times(2)
-	// POST twin must carry Deprecation: true + Warning header.
+	_, _, handler := setupECRTest(t)
 	w := performECRRequest(handler, "POST", "/ecr/images/batch-get/my-repo", []byte(`{"ImageIds":[{"ImageTag":"v1"}]}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performECRRequest(handler, "GET", "/ecr/images/batch-get/my-repo?imageTags=v1", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
+	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 }
 
 // ---------------------------------------------------------------------------
@@ -457,7 +449,6 @@ func TestECR_InvalidBody(t *testing.T) {
 		{name: "CreateRepository", method: "POST", path: "/ecr/repositories", body: `{invalid`},
 		{name: "ListImages", method: "GET", path: "/ecr/images/my-repo", body: `{invalid`},
 		{name: "DescribeImages", method: "GET", path: "/ecr/images/details/my-repo", body: `{invalid`},
-		{name: "BatchGetImage", method: "POST", path: "/ecr/images/batch-get/my-repo", body: `{invalid`},
 		{name: "BatchDeleteImage", method: "POST", path: "/ecr/images/batch-delete/my-repo", body: `{invalid`},
 		{name: "UpdateTags", method: "PUT", path: "/ecr/tags/my-repo", body: `{invalid`},
 	}
@@ -503,7 +494,7 @@ func TestECR_NotFound(t *testing.T) {
 			setupMock: func(mp *mockports.ECRPort) { mp.EXPECT().ListImages(mock.Anything, mock.Anything).Return(nil, &mockNotFoundError{}) }},
 		{name: "DescribeImages", method: "GET", path: "/ecr/images/details/my-repo", body: `{}`,
 			setupMock: func(mp *mockports.ECRPort) { mp.EXPECT().DescribeImages(mock.Anything, mock.Anything).Return(nil, &mockNotFoundError{}) }},
-		{name: "BatchGetImage", method: "POST", path: "/ecr/images/batch-get/my-repo", body: `{}`,
+		{name: "BatchGetImage", method: "GET", path: "/ecr/images/batch-get/my-repo?imageTags=v1", body: `{}`,
 			setupMock: func(mp *mockports.ECRPort) { mp.EXPECT().BatchGetImage(mock.Anything, mock.Anything).Return(nil, &mockNotFoundError{}) }},
 		{name: "BatchDeleteImage", method: "POST", path: "/ecr/images/batch-delete/my-repo", body: `{}`,
 			setupMock: func(mp *mockports.ECRPort) { mp.EXPECT().BatchDeleteImage(mock.Anything, mock.Anything).Return(nil, &mockNotFoundError{}) }},

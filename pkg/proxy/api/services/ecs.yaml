@@ -140,155 +140,6 @@ paths:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
 
-  /ecs/clusters/{clusterName}/settings:
-    get:
-      tags: [ECS]
-      summary: Get cluster settings
-      description: |
-        Returns the settings for a specific cluster.
-      operationId: getClusterSettings
-      parameters:
-        - name: clusterName
-          in: path
-          required: true
-          schema: { type: string, pattern: '.+' }
-          description: The cluster name or full ARN
-        - name: settings
-          in: query
-          required: false
-          schema: { type: string }
-          description: Setting name to retrieve
-      responses:
-        "200":
-          description: Cluster settings
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ECSGetClusterSettingsOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
-    put:
-      tags: [ECS]
-      summary: Update cluster settings
-      description: |
-        Updates the settings for a cluster.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: updateClusterSettings
-      parameters:
-        - name: clusterName
-          in: path
-          required: true
-          schema: { type: string, pattern: '.+' }
-          description: The cluster name or full ARN
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../common/_components.yaml#/components/schemas/ECSUpdateClusterSettingsInput'
-      responses:
-        "200":
-          description: Cluster settings updated
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ECSUpdateClusterSettingsOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
-  /ecs/clusters/{clusterName}/capacity-providers:
-    get:
-      tags: [ECS]
-      summary: Get cluster capacity providers
-      description: |
-        Returns the capacity providers for a cluster.
-      operationId: getClusterCapacityProviders
-      parameters:
-        - name: clusterName
-          in: path
-          required: true
-          schema: { type: string, pattern: '.+' }
-          description: The cluster name or full ARN
-      responses:
-        "200":
-          description: Cluster capacity providers
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ECSGetClusterCapacityProvidersOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
-    put:
-      tags: [ECS]
-      summary: Update cluster capacity providers
-      description: |
-        Updates the capacity providers for a cluster.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: putClusterCapacityProviders
-      parameters:
-        - name: clusterName
-          in: path
-          required: true
-          schema: { type: string, pattern: '.+' }
-          description: The cluster name or full ARN
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../common/_components.yaml#/components/schemas/ECSPutClusterCapacityProvidersInput'
-      responses:
-        "200":
-          description: Cluster capacity providers updated
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ECSPutClusterCapacityProvidersOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   /ecs/task-definitions:
     get:
       tags: [ECS]
@@ -579,40 +430,6 @@ paths:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
 
-  /ecs/tasks/start:
-    post:
-      tags: [ECS]
-      summary: Start task
-      description: |
-        Starts a new task on a specific cluster.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: startTask
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '../common/_components.yaml#/components/schemas/ECSStartTaskInput'
-      responses:
-        "200":
-          description: Task started
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ECSStartTaskOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   /ecs/tasks/stop:
     post:
       tags: [ECS]
@@ -766,7 +583,7 @@ paths:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
 
-  /ecs/services/{clusterName}/{serviceName}:
+  /ecs/services/{service}:
     get:
       tags: [ECS]
       summary: Describe service
@@ -774,16 +591,16 @@ paths:
         Returns details of a service.
       operationId: describeService
       parameters:
-        - name: clusterName
-          in: path
-          required: true
-          schema: { type: string, pattern: '.+' }
-          description: The cluster name or ARN
-        - name: serviceName
+        - name: service
           in: path
           required: true
           schema: { type: string, pattern: '.+' }
           description: The service name or ARN
+        - name: Cluster
+          in: query
+          required: false
+          schema: { type: string }
+          description: The cluster name or ARN
       responses:
         "200":
           description: Service details
@@ -809,14 +626,10 @@ paths:
       summary: Delete service
       description: |
         Deletes a service.
+        Accepts optional Cluster and Force fields in the request body.
       operationId: deleteService
       parameters:
-        - name: clusterName
-          in: path
-          required: true
-          schema: { type: string, pattern: '.+' }
-          description: The cluster name or ARN
-        - name: serviceName
+        - name: service
           in: path
           required: true
           schema: { type: string, pattern: '.+' }

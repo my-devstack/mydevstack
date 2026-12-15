@@ -89,6 +89,7 @@ services:
   - services/ec2.yaml
   - services/vpc.yaml
   - services/elasticache.yaml
+  - services/ecs.yaml
   - services/rds.yaml
   - services/opensearch.yaml
   - services/msk.yaml

@@ -34,7 +34,6 @@ func (h *ProxyHandler) registerIAMRoutes(r chi.Router) {
 
 		r.Get("/policies", h.policiesGETDispatcher)
 		r.Post("/policies", h.createPolicy)
-		r.Post("/policies/get", h.getPolicy)
 		r.Post("/policies/delete", h.deletePolicy)
 
 		r.Post("/groups", h.createGroup)
@@ -168,7 +167,7 @@ func (h *ProxyHandler) listPolicies(w http.ResponseWriter, r *http.Request) {
 }
 
 // policiesGETDispatcher multiplexes GET /iam/policies:
-//   - ?policyArn=... → GetPolicy (shared with POST /policies/get)
+//   - ?policyArn=... → GetPolicy
 //   - otherwise      → ListPolicies
 func (h *ProxyHandler) policiesGETDispatcher(w http.ResponseWriter, r *http.Request) {
 	if arn := r.URL.Query().Get("policyArn"); arn != "" {
@@ -185,21 +184,6 @@ func (h *ProxyHandler) listPoliciesCore(w http.ResponseWriter, input *iam.ListPo
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
-}
-
-// Deprecated: use GET /iam/policies?policyArn= instead.
-// This POST twin is kept for one release and will be removed in the next minor version.
-func (h *ProxyHandler) getPolicy(w http.ResponseWriter, r *http.Request) {
-	markDeprecated(w, "GET /iam/policies?policyArn=")
-	bodyBytes := readBody(r)
-	var body struct {
-		PolicyArn string `json:"PolicyArn"`
-	}
-	if err := parseBody(bodyBytes, &body); err != nil {
-		sendError(w, http.StatusBadRequest, "Invalid request body", err)
-		return
-	}
-	h.getPolicyCore(w, body.PolicyArn)
 }
 
 func (h *ProxyHandler) getPolicyCore(w http.ResponseWriter, policyArn string) {

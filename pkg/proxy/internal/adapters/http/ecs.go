@@ -15,20 +15,20 @@ func (h *ProxyHandler) registerECSRoutes(r chi.Router) {
 		// Clusters
 		r.Get("/clusters", h.ecsListClusters)
 		r.Post("/clusters", h.ecsCreateCluster)
-		r.Get("/clusters/{cluster}", h.ecsDescribeClusters)
-		r.Delete("/clusters/{cluster}", h.ecsDeleteCluster)
+		r.Get("/clusters/{clusterName}", h.ecsDescribeClusters)
+		r.Delete("/clusters/{clusterName}", h.ecsDeleteCluster)
 
 		// Task Definitions
 		r.Get("/task-definitions", h.ecsListTaskDefinitions)
 		r.Post("/task-definitions", h.ecsRegisterTaskDefinition)
-		r.Get("/task-definitions/{taskDefinition}", h.ecsDescribeTaskDefinition)
-		r.Delete("/task-definitions/{taskDefinition}", h.ecsDeregisterTaskDefinition)
+		r.Get("/task-definitions/{taskDefinitionArn}", h.ecsDescribeTaskDefinition)
+		r.Delete("/task-definitions/{taskDefinitionArn}", h.ecsDeregisterTaskDefinition)
 		r.Get("/task-definition-families", h.ecsListTaskDefinitionFamilies)
 
 		// Tasks
 		r.Post("/tasks", h.ecsRunTask)
 		r.Get("/tasks", h.ecsListTasks)
-		r.Get("/tasks/{task:*}", h.ecsDescribeTasks)
+		r.Get("/tasks/{taskArn:*}", h.ecsDescribeTasks)
 		r.Post("/tasks/stop", h.ecsStopTask)
 
 		// Services
@@ -94,7 +94,7 @@ func (h *ProxyHandler) ecsCreateCluster(w http.ResponseWriter, r *http.Request) 
 
 func (h *ProxyHandler) ecsDescribeClusters(w http.ResponseWriter, r *http.Request) {
 	input := &ecs.DescribeClustersInput{
-		Clusters: []string{urlParam(r, "cluster")},
+		Clusters: []string{urlParam(r, "clusterName")},
 	}
 	result, err := h.Svc.ECS().DescribeClusters(h.ctx, input)
 	if err != nil {
@@ -106,7 +106,7 @@ func (h *ProxyHandler) ecsDescribeClusters(w http.ResponseWriter, r *http.Reques
 
 func (h *ProxyHandler) ecsDeleteCluster(w http.ResponseWriter, r *http.Request) {
 	input := &ecs.DeleteClusterInput{
-		Cluster: aws.String(urlParam(r, "cluster")),
+		Cluster: aws.String(urlParam(r, "clusterName")),
 	}
 	result, err := h.Svc.ECS().DeleteCluster(h.ctx, input)
 	if err != nil {
@@ -192,7 +192,7 @@ func (h *ProxyHandler) ecsRegisterTaskDefinition(w http.ResponseWriter, r *http.
 
 func (h *ProxyHandler) ecsDescribeTaskDefinition(w http.ResponseWriter, r *http.Request) {
 	input := &ecs.DescribeTaskDefinitionInput{
-		TaskDefinition: aws.String(urlParam(r, "taskDefinition")),
+		TaskDefinition: aws.String(urlParam(r, "taskDefinitionArn")),
 	}
 	result, err := h.Svc.ECS().DescribeTaskDefinition(h.ctx, input)
 	if err != nil {
@@ -204,7 +204,7 @@ func (h *ProxyHandler) ecsDescribeTaskDefinition(w http.ResponseWriter, r *http.
 
 func (h *ProxyHandler) ecsDeregisterTaskDefinition(w http.ResponseWriter, r *http.Request) {
 	input := &ecs.DeregisterTaskDefinitionInput{
-		TaskDefinition: aws.String(urlParam(r, "taskDefinition")),
+		TaskDefinition: aws.String(urlParam(r, "taskDefinitionArn")),
 	}
 	result, err := h.Svc.ECS().DeregisterTaskDefinition(h.ctx, input)
 	if err != nil {
@@ -345,7 +345,7 @@ func (h *ProxyHandler) ecsListTasks(w http.ResponseWriter, r *http.Request) {
 
 func (h *ProxyHandler) ecsDescribeTasks(w http.ResponseWriter, r *http.Request) {
 	input := &ecs.DescribeTasksInput{
-		Tasks: []string{urlParam(r, "task")},
+		Tasks: []string{urlParam(r, "taskArn")},
 	}
 	if v := r.URL.Query().Get("Cluster"); v != "" {
 		input.Cluster = aws.String(v)
