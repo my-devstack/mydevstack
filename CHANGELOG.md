@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **OpenAPI↔chi parity foundation** (B-02) — shared `BuildRouter` seam (`internal/application`) used by production and tests; bidirectional router/spec parity test; `pkg/proxy/api/parity_allowlist.yaml` (empty; policy: list only shrinks, stale/expired entries fail); bundler completeness + duplicate guards; `make spec-parity` target and `spec-parity` CI job; codegen-readiness warnings; new parity guide at `docs/openapi.md`
+- **CI doc link check** (B-08) — dependency-free `scripts/check-doc-links.mjs` validates markdown relative links and GitHub-style heading anchors across `docs/`; new `doc-links` CI job in `.github/workflows/test.yml`
 
 ### Changed
 - **Spec/router alignment** (B-03) — ECS spec-only unimplemented endpoints removed; API Gateway `GET` single route documented; SSM parameter routes `{path:*}` normalized; parity allowlist burned down to empty
