@@ -98,7 +98,13 @@ func (c *Container) RunScheduler(checkHours int) {
 }
 
 func (c *Container) setupRoutes() http.Handler {
-	handler := c.Handler
+	return BuildRouter(c.Config, c.Handler)
+}
+
+// BuildRouter constructs the proxy HTTP router from the config and handler.
+// It is shared between production setup (setupRoutes) and tests (e.g. the
+// OpenAPI/router parity test), so tests exercise the real route set.
+func BuildRouter(cfg *configloader.Config, handler *httphandlers.ProxyHandler) chi.Router {
 	r := chi.NewRouter()
 	r.Use(chiMiddleware.Logger)
 	r.Use(chiMiddleware.Recoverer)
@@ -125,7 +131,7 @@ func (c *Container) setupRoutes() http.Handler {
 	})
 
 	// Apply read-only middleware after CORS
-	r.Use(readOnlyMiddleware(c.Config))
+	r.Use(readOnlyMiddleware(cfg))
 
 	r.Get("/health", handler.HealthCheck)
 	r.Post("/proxy/region", handler.SetRegion)

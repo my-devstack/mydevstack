@@ -208,7 +208,7 @@ test.describe('read-only contract (isolated proxy on :8091)', () => {
       ['POST dynamodb query', 'POST', '/dynamodb/tables/x/query'],
       ['POST s3 presign-get', 'POST', '/s3/buckets/x/presign-get'],
       ['DELETE s3 bucket', 'DELETE', '/s3/buckets/x'],
-      ['POST ecr batch-get (legacy)', 'POST', '/ecr/images/batch-get/x'],
+      ['POST ecr batch-get (removed route)', 'POST', '/ecr/images/batch-get/x'],
     ]
     for (const [label, method, path] of blocked) {
       test(`${label} → 403 READ_ONLY`, async ({ request }) => {
@@ -224,8 +224,8 @@ test.describe('read-only contract (isolated proxy on :8091)', () => {
   })
 })
 
-// ─── Test D: flag OFF — deprecation header + random-password contract ─────
-test.describe('Test D — flag OFF — deprecation + random-password', () => {
+// ─── Test D: flag OFF — removed POST twin + random-password contract ──────
+test.describe('Test D — flag OFF — POST twin removed + random-password', () => {
   test('GET /secrets-manager/random-password?passwordLength=16 → 200 with RandomPassword', async ({ request }) => {
     const res = await request.get(
       `${PROXY_URL}/secrets-manager/random-password?passwordLength=16`,
@@ -236,13 +236,14 @@ test.describe('Test D — flag OFF — deprecation + random-password', () => {
     expect(json.RandomPassword.length).toBeGreaterThan(0)
   })
 
-  test('legacy POST /ecr/images/batch-get/x not 403 and carries Deprecation header', async ({ request }) => {
+  test('removed legacy POST /ecr/images/batch-get/x → 405, GET allowed, no Deprecation', async ({ request }) => {
     const res = await request.post(`${PROXY_URL}/ecr/images/batch-get/x`, {
       data: {},
     })
-    expect(res.status()).not.toBe(403)
+    expect(res.status()).toBe(405)
     const h = res.headers()
-    expect(String(h['deprecation'] ?? '').toLowerCase()).toBe('true')
-    expect(String(h['warning'] ?? '')).toContain('Deprecated endpoint')
+    expect(h['allow']).toBe('GET')
+    expect(h['deprecation']).toBeUndefined()
+    expect(h['warning']).toBeUndefined()
   })
 })

@@ -7,7 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- No unreleased changes yet.
+### Added
+- **OpenAPI↔chi parity foundation** — shared `BuildRouter` seam (`internal/application`) used by production and tests; bidirectional router/spec parity test; `pkg/proxy/api/parity_allowlist.yaml` (empty; policy: list only shrinks, stale/expired entries fail); bundler completeness + duplicate guards; `make spec-parity` target and `spec-parity` CI job; codegen-readiness warnings; new parity guide at `docs/openapi.md`
+
+### Changed
+- **Spec/router alignment** — ECS spec-only unimplemented endpoints removed; API Gateway `GET` single route documented; SSM parameter routes `{path:*}` normalized
+- Dependency bumps since 1.17.0
+- Playwright upgraded for Ubuntu 26.04 runners
+- Docs fixes — Vite proxy path list and Secrets Manager config path corrected; `docs/openapi.md` linked from README and development guide
+
+### Removed
+- **Deprecated POST read twins** — 11 legacy POST paths removed after one release of deprecation:
+  - API Gateway: `POST /apigateway/apis/{apiId}/invoke-url` (v2), `POST /apigateway/rest-apis/{restApiId}/invoke-url`
+  - CloudWatch: `POST /cloudwatch/metrics/statistics`
+  - DynamoDB Streams: `POST /dynamodb-streams/streams/{streamArn}/shards/{shardId}/iterator`, `POST .../records`
+  - ECR: `POST /ecr/images/batch-get/{repositoryName:*}`
+  - IAM: `POST /iam/policies/get`
+  - Kinesis: `POST /kinesis/streams/{streamName}/shards/{shardId}/iterator`
+  - Secrets Manager: `POST /secrets-manager/random-password`
+  - SSM: `POST /ssm/parameters/batch`, `POST /ssm/tags/list`
+- `markDeprecated` helper and OpenAPI POST twin definitions removed
+- Note: `POST /cloudwatch/metrics/data` is retained as UI fallback for `GetMetricData` when the encoded query exceeds 6000 chars
+
+### Breaking
+- Legacy POST paths listed above now return `405`/`404`; clients must switch to the corresponding `GET` endpoints (see `docs/configuration.md` read-only section)
 
 ## [1.17.0] - 2026-11-05
 

@@ -23,6 +23,7 @@ mydevstack/
 │   ├── configuration.md
 │   ├── upgrade.md
 │   ├── troubleshooting.md
+│   ├── openapi.md          # OpenAPI ↔ chi parity conventions
 │   └── development.md      # ← you are here
 ├── examples/
 │   └── docker-compose/     # Ready-made Compose stacks (LocalStack, FloCi, MiniStack)
@@ -95,6 +96,7 @@ make dist        # Vue dist only
 |---|---|---|---|
 | Go unit + integration | `make test` or `make unit` | No | Excludes `mocks/`. `make unit` runs `go mod tidy` first. |
 | Go unit + coverage HTML | `make unit-coverage` | No | Output: `unit.html`. |
+| OpenAPI ↔ chi parity | `make spec-parity` | No | Router/spec parity, allowlist validation, bundler completeness + determinism. See [`openapi.md`](./openapi.md). |
 | Vue unit + integration | `pnpm run test:run` from `pkg/ui` | No | Vitest. Single file: `pnpm exec vitest run src/api/services/s3.test.ts`. |
 | E2E (Playwright) | `make test-e2e` | **Yes** (`:4566`) | Needs proxy on `:8081` + UI on `:3000` + emulator on `:4566`. |
 | E2E single spec | `cd pkg/test && pnpm exec playwright test e2e/services/s3.spec.ts` | Yes | |
@@ -155,6 +157,7 @@ See [`upgrade.md`](./upgrade.md) for the upgrade and rollback procedures.
 - [ ] `make test` green (Go unit + integration).
 - [ ] `pnpm run test:run` green from `pkg/ui`.
 - [ ] Changed `pkg/proxy/api/services/*.yaml`? Ran `make openapi` and committed the regenerated `pkg/proxy/api/openapi.yaml`. CI runs `git diff --exit-code pkg/proxy/api/openapi.yaml` to enforce determinism — never hand-edit the bundle. The GET contract is guarded by `pkg/proxy/api/spec_contract_test.go`.
+- [ ] Added or changed a route? Updated both the spec and the router per [`openapi.md`](./openapi.md), ran `make spec-parity`, and did **not** add a new `pkg/proxy/api/parity_allowlist.yaml` entry (`reason` + `issue` + `expires`; list only shrinks, stale/expired entries fail CI).
 - [ ] New AWS service? Followed [`ADDING_SERVICES.md`](../ADDING_SERVICES.md) end-to-end (API client + composable + components + Storybook + view + route + sidebar + E2E).
 - [ ] New component? Stories for Default / Loading / Empty / Error.
 - [ ] Changed an interface in `internal/ports/`? Ran `make mockery`.

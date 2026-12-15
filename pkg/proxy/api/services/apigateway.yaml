@@ -185,6 +185,33 @@ paths:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
 
   /apigateway/apis/{apiId}/routes/{routeId}:
+    get:
+      tags: [API Gateway]
+      summary: Get route (V2)
+      description: |
+        Returns a single route for a given HTTP API (V2).
+      operationId: getRoute
+      parameters:
+        - $ref: '../common/_parameters.yaml#/components/parameters/ApiIdPath'
+        - name: routeId
+          in: path
+          required: true
+          schema: { type: string }
+          description: Route ID
+      responses:
+        "200":
+          description: Route details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetRouteOutput'
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
+
     put:
       tags: [API Gateway]
       summary: Update route (V2)
@@ -646,43 +673,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      deprecated: true
-      tags: [API Gateway]
-      summary: Get invoke URL (V2)
-      description: |
-        Deprecated: use GET /apigateway/apis/{apiId}/invoke-url?stageName=...&protocolType=...
-        Generates the invocation URL for an HTTP API (V2) stage.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getInvokeUrlV2
-      parameters:
-        - $ref: '../common/_parameters.yaml#/components/parameters/ApiIdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InvokeUrlRequestV2'
-      responses:
-        "200":
-          description: Invoke URL
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/InvokeUrlResponse'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   # ============================================================
   # V1 REST APIs
   # ============================================================
@@ -1558,43 +1548,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      deprecated: true
-      tags: [API Gateway]
-      summary: Get invoke URL (V1)
-      description: |
-        Deprecated: use GET /apigateway/rest-apis/{restApiId}/invoke-url?apiId=...&stageName=...
-        Generates the invocation URL for a REST API (V1) stage.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getInvokeUrlV1
-      parameters:
-        - $ref: '../common/_parameters.yaml#/components/parameters/RestApiIdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InvokeUrlRequestV1'
-      responses:
-        "200":
-          description: Invoke URL
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/InvokeUrlResponse'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
 components:
   schemas:
     # ============================================================
@@ -2048,6 +2001,57 @@ components:
           type: string
           description: The next token for paginated results
 
+    GetRouteOutput:
+      type: object
+      description: Response for getting a single route (V2)
+      properties:
+        ApiId:
+          type: string
+          description: The API ID
+        ApiKeyRequired:
+          type: boolean
+          description: Specifies whether an API key is required for this route
+        AuthorizationScopes:
+          type: array
+          items:
+            type: string
+          description: A list of authorization scopes configured on this route
+        AuthorizationType:
+          type: string
+          enum: [NONE, AWS_IAM, CUSTOM, JWT, COGNITO_USER_POOLS, MUTUAL_TLS]
+          description: The authorization type for the route
+        AuthorizerId:
+          type: string
+          description: The identifier of the Authorizer resource to be associated with this route
+        ModelSelectionExpression:
+          type: string
+          description: The model selection expression for the route
+        OperationName:
+          type: string
+          description: The operation name for the route
+        RequestModels:
+          type: object
+          additionalProperties:
+            type: string
+          description: The request models for the route
+        RequestParameters:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ParameterConstraints'
+          description: The request parameters for the route
+        RouteId:
+          type: string
+          description: The route ID
+        RouteKey:
+          type: string
+          description: The route key for the route
+        RouteResponseSelectionExpression:
+          type: string
+          description: The route response selection expression for the route
+        Target:
+          type: string
+          description: The target for the route
+
     CreateRouteInput:
       type: object
       required: [RouteKey]
@@ -2365,22 +2369,6 @@ components:
     DeleteStageOutput:
       type: object
       properties: {}
-
-    InvokeUrlRequestV2:
-      type: object
-      required: [apiId, stageName]
-      description: Request body for generating an invoke URL (V2)
-      properties:
-        apiId:
-          type: string
-          description: The API ID
-        stageName:
-          type: string
-          description: The stage name
-        protocolType:
-          type: string
-          description: Protocol type (defaults to HTTP)
-          default: HTTP
 
     # ============================================================
     # V1 REST API (apigateway SDK) Core Types
@@ -3224,18 +3212,6 @@ components:
     DeleteStageOutputV1:
       type: object
       properties: {}
-
-    InvokeUrlRequestV1:
-      type: object
-      required: [apiId, stageName]
-      description: Request body for generating an invoke URL (V1)
-      properties:
-        apiId:
-          type: string
-          description: The API ID
-        stageName:
-          type: string
-          description: The stage name
 
     # ============================================================
     # Authorizers (V2 + V1)

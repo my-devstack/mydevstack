@@ -557,7 +557,7 @@ paths:
       summary: List policies or get policy by ARN
       description: |
         Multiplexed endpoint:
-        - If `policyArn` query parameter is provided: returns the specific policy by ARN (same as POST /iam/policies/get)
+        - If `policyArn` query parameter is provided: returns the specific policy by ARN
         - Otherwise: lists all managed policies in the account with optional filtering and pagination
         
         Query parameter: policyArn (string, optional)
@@ -621,42 +621,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CreatePolicyOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
-  /iam/policies/get:
-    post:
-      tags: [IAM]
-      summary: Get policy
-      description: |
-        Deprecated: use GET /iam/policies?policyArn=... instead.
-        Retrieves information about the specified managed policy.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getPolicy
-      deprecated: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetPolicyRequest'
-      responses:
-        "200":
-          description: Policy details
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetPolicyOutput'
         "400":
           description: Invalid request
           content:
@@ -1465,13 +1429,6 @@ components:
       properties:
         Policy:
           $ref: '#/components/schemas/IAMPolicy'
-
-    GetPolicyRequest:
-      type: object
-      required: [PolicyArn]
-      properties:
-        PolicyArn:
-          type: string
 
     GetPolicyOutput:
       type: object

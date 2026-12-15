@@ -272,7 +272,7 @@ func TestIAM_GetPolicy_Success(t *testing.T) {
 	_, mp, handler := setupIAMTest(t)
 	mp.EXPECT().GetPolicy(mock.Anything, mock.Anything).Return(&iam.GetPolicyOutput{}, nil)
 
-	w := performIAMRequest(handler, "POST", "/iam/policies/get", []byte(`{"PolicyArn":"arn:aws:iam::123:policy/my-policy"}`))
+	w := performIAMRequest(handler, "GET", "/iam/policies?policyArn=arn:aws:iam::123:policy/my-policy", nil)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
@@ -281,7 +281,7 @@ func TestIAM_GetPolicy_Error(t *testing.T) {
 	_, mp, handler := setupIAMTest(t)
 	mp.EXPECT().GetPolicy(mock.Anything, mock.Anything).Return(nil, errors.New("get policy error"))
 
-	w := performIAMRequest(handler, "POST", "/iam/policies/get", []byte(`{"PolicyArn":"arn:aws:iam::123:policy/my-policy"}`))
+	w := performIAMRequest(handler, "GET", "/iam/policies?policyArn=arn:aws:iam::123:policy/my-policy", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	var resp map[string]interface{}
 	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -873,7 +873,6 @@ func TestIAM_ParseError(t *testing.T) {
 		{name: "CreateRole", method: "POST", path: "/iam/roles"},
 		{name: "ListRoles", method: "GET", path: "/iam/roles"},
 		// ListPolicies GET removed: multiplexed dispatcher does not parse body
-		{name: "GetPolicy", method: "POST", path: "/iam/policies/get"},
 		{name: "CreatePolicy", method: "POST", path: "/iam/policies"},
 		{name: "DeletePolicy", method: "POST", path: "/iam/policies/delete"},
 		{name: "CreateAccessKey", method: "POST", path: "/iam/access-keys"},
@@ -976,26 +975,9 @@ func TestIAM_GetPolicy_ViaGET_MissingArn(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-func TestIAM_GetPolicy_POST_Still200(t *testing.T) {
+func TestIAM_GetPolicy_LegacyPOSTRemoved(t *testing.T) {
 	t.Parallel()
-	_, mp, handler := setupIAMTest(t)
-	mp.EXPECT().GetPolicy(mock.Anything, mock.Anything).Return(&iam.GetPolicyOutput{}, nil)
-
+	_, _, handler := setupIAMTest(t)
 	w := performIAMRequest(handler, "POST", "/iam/policies/get", []byte(`{"PolicyArn":"arn:aws:iam::123456789012:policy/test"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestIAM_GetPolicy_DeprecatedPOST(t *testing.T) {
-	t.Parallel()
-	_, mp, handler := setupIAMTest(t)
-	mp.EXPECT().GetPolicy(mock.Anything, mock.Anything).Return(&iam.GetPolicyOutput{}, nil).Times(2)
-	// POST twin must carry Deprecation: true + Warning header.
-	w := performIAMRequest(handler, "POST", "/iam/policies/get", []byte(`{"PolicyArn":"arn:aws:iam::123456789012:policy/test"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performIAMRequest(handler, "GET", "/iam/policies?policyArn=arn:aws:iam::123456789012:policy/test", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
+	assert.Equal(t, http.StatusNotFound, w.Code)
 }

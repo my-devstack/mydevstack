@@ -200,23 +200,13 @@ func TestKinesis_ListShards_Error(t *testing.T) {
 // GetShardIterator
 // ---------------------------------------------------------------------------
 
-func TestKinesis_GetShardIterator_Success(t *testing.T) {
-	t.Parallel()
-	_, mp, handler := setupKinesisTest(t)
-	mp.EXPECT().GetShardIterator(mock.Anything, mock.Anything).Return(&kinesis.GetShardIteratorOutput{}, nil)
-
-	r := setupTestRouter(handler)
-	w := performRequest(r, "POST", "/kinesis/streams/teststream/shards/testshard/iterator", []byte(`{"StreamName":"test-stream","ShardId":"shard-000000","ShardIteratorType":"TRIM_HORIZON"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-}
-
 func TestKinesis_GetShardIterator_Error(t *testing.T) {
 	t.Parallel()
 	_, mp, handler := setupKinesisTest(t)
 	mp.EXPECT().GetShardIterator(mock.Anything, mock.Anything).Return(nil, errors.New("get shard iterator error"))
 
 	r := setupTestRouter(handler)
-	w := performRequest(r, "POST", "/kinesis/streams/teststream/shards/testshard/iterator", []byte(`{}`))
+	w := performRequest(r, "GET", "/kinesis/streams/teststream/shards/testshard/iterator", nil)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	var resp map[string]interface{}
 	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
@@ -258,20 +248,12 @@ func TestKinesis_GetShardIterator_GET_MissingType(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-func TestKinesis_GetShardIterator_Deprecation(t *testing.T) {
+func TestKinesis_GetShardIterator_LegacyPOSTRemoved(t *testing.T) {
 	t.Parallel()
-	_, mp, handler := setupKinesisTest(t)
-	mp.EXPECT().GetShardIterator(mock.Anything, mock.Anything).Return(&kinesis.GetShardIteratorOutput{}, nil).Times(2)
+	_, _, handler := setupKinesisTest(t)
 	r := setupTestRouter(handler)
-	// POST twin must carry Deprecation: true + Warning header.
 	w := performRequest(r, "POST", "/kinesis/streams/teststream/shards/testshard/iterator", []byte(`{"ShardIteratorType":"TRIM_HORIZON"}`))
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, "true", w.Header().Get("Deprecation"))
-	assert.Contains(t, w.Header().Get("Warning"), "Deprecated endpoint")
-	// GET twin must NOT carry Deprecation header.
-	w2 := performRequest(r, "GET", "/kinesis/streams/teststream/shards/testshard/iterator?shardIteratorType=TRIM_HORIZON", nil)
-	assert.Equal(t, http.StatusOK, w2.Code)
-	assert.Empty(t, w2.Header().Get("Deprecation"))
+	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 }
 
 // ---------------------------------------------------------------------------
@@ -514,7 +496,6 @@ func TestKinesis_ParseError(t *testing.T) {
 		{name: "ListStreams", method: "GET", path: "/kinesis/streams"},
 		{name: "CreateStream", method: "POST", path: "/kinesis/streams"},
 		{name: "ListShards", method: "GET", path: "/kinesis/streams/teststream/shards"},
-		{name: "GetShardIterator", method: "POST", path: "/kinesis/streams/teststream/shards/testshard/iterator"},
 		{name: "GetRecords", method: "GET", path: "/kinesis/streams/teststream/shards/testshard/records"},
 		{name: "PutRecord", method: "POST", path: "/kinesis/streams/teststream/records"},
 		{name: "MergeShards", method: "POST", path: "/kinesis/streams/teststream/shards/testshard/merge"},

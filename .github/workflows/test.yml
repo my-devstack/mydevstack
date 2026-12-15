@@ -119,6 +119,28 @@ jobs:
           path: unit.html
           retention-days: 7
 
+  spec-parity:
+    name: OpenAPI Spec Parity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+
+      - name: Download dependencies
+        run: cd pkg/proxy && go mod download
+
+      - name: Run spec parity tests
+        run: make spec-parity
+
+      - name: Check bundle is up to date
+        run: make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml
+
   e2e:
     name: E2E Tests
     runs-on: ubuntu-latest
@@ -127,6 +149,7 @@ jobs:
       - lint-ui
       - test-proxy
       - test-ui
+      - spec-parity
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

@@ -6,7 +6,7 @@ ifneq ("$(wildcard $(FILE))","")
 	export $(shell grep -v '^$(HASH)' $(FILE) | sed 's/=.*//')
 endif
 
-.PHONY: help run-proxy run-ui build dist lint lint-proxy lint-ui test clean unit unit-coverage test-e2e openapi openapi-bundle compose-up compose-up-floci compose-up-ministack compose-down
+.PHONY: help run-proxy run-ui build dist lint lint-proxy lint-ui test clean unit unit-coverage test-e2e openapi openapi-bundle spec-parity compose-up compose-up-floci compose-up-ministack compose-down
 
 .DEFAULT_GOAL := help
 
@@ -79,3 +79,6 @@ openapi-bundle: ## Bundle multi-file OpenAPI spec into single self-contained YAM
 	go run ./pkg/proxy/cmd/openapi-bundle
 
 openapi: openapi-bundle ## Alias for openapi-bundle
+
+spec-parity: ## Run OpenAPI<->chi router parity + bundler completeness tests
+	go test ./pkg/proxy/api/... ./pkg/proxy/cmd/openapi-bundle/... -count=1 -v

@@ -905,20 +905,6 @@ components:
             $ref: '#/components/schemas/ImageIdentifier'
           type: array
       type: object
-    BatchGetImageInput:
-      properties:
-        AcceptedMediaTypes:
-          description: e.g. application/vnd.oci.image.manifest.v1+json
-          items:
-            type: string
-          type: array
-        ImageIds:
-          items:
-            $ref: '#/components/schemas/ImageIdentifier'
-          type: array
-      required:
-        - ImageIds
-      type: object
     BatchGetImageOutput:
       properties:
         Failures:
@@ -4591,76 +4577,6 @@ components:
         NextToken:
           type: string
       type: object
-    GetMetricStatisticsInput:
-      properties:
-        Dimensions:
-          items:
-            $ref: '#/components/schemas/Dimension'
-          type: array
-        EndTime:
-          format: date-time
-          type: string
-        ExtendedStatistics:
-          items:
-            type: string
-          type: array
-        MetricName:
-          type: string
-        Namespace:
-          type: string
-        Period:
-          format: int32
-          type: integer
-        StartTime:
-          format: date-time
-          type: string
-        Statistics:
-          items:
-            enum:
-              - SampleCount
-              - Average
-              - Sum
-              - Minimum
-              - Maximum
-            type: string
-          type: array
-        Unit:
-          enum:
-            - Seconds
-            - Microseconds
-            - Milliseconds
-            - Bytes
-            - Kilobytes
-            - Megabytes
-            - Gigabytes
-            - Terabytes
-            - Bits
-            - Kilobits
-            - Megabits
-            - Gigabits
-            - Terabits
-            - Percent
-            - Count
-            - Bytes/Second
-            - Kilobytes/Second
-            - Megabytes/Second
-            - Gigabytes/Second
-            - Terabytes/Second
-            - Bits/Second
-            - Kilobits/Second
-            - Megabits/Second
-            - Gigabits/Second
-            - Terabits/Second
-            - Count/Second
-            - None
-          type: string
-      required:
-        - Namespace
-        - MetricName
-        - StartTime
-        - EndTime
-        - Period
-      type: object
     GetMetricStatisticsOutput:
       properties:
         Datapoints:
@@ -4734,17 +4650,6 @@ components:
             $ref: '#/components/schemas/Parameter'
           type: array
       type: object
-    GetParametersInput:
-      properties:
-        Names:
-          items:
-            type: string
-          type: array
-        WithDecryption:
-          type: boolean
-      required:
-        - Names
-      type: object
     GetParametersOutput:
       properties:
         InvalidParameters:
@@ -4761,13 +4666,6 @@ components:
         Policy:
           $ref: '#/components/schemas/IAMPolicy'
       type: object
-    GetPolicyRequest:
-      properties:
-        PolicyArn:
-          type: string
-      required:
-        - PolicyArn
-      type: object
     GetQueueAttributesOutput:
       properties:
         Attributes:
@@ -4782,29 +4680,6 @@ components:
           format: uri
           type: string
       type: object
-    GetRandomPasswordInput:
-      properties:
-        ExcludeCharacters:
-          type: string
-        ExcludeLowercase:
-          type: boolean
-        ExcludeNumbers:
-          type: boolean
-        ExcludePunctuation:
-          type: boolean
-        ExcludeUppercase:
-          type: boolean
-        IncludeSpace:
-          type: boolean
-        PasswordLength:
-          default: 32
-          format: int64
-          maximum: 4096
-          minimum: 1
-          type: integer
-        RequireEachIncludedType:
-          type: boolean
-      type: object
     GetRandomPasswordOutput:
       properties:
         RandomPassword:
@@ -4814,7 +4689,7 @@ components:
       properties:
         Limit:
           format: int32
-          maximum: 1000
+          maximum: 10000
           minimum: 1
           type: integer
         ShardIterator:
@@ -4881,6 +4756,62 @@ components:
         RoleName:
           type: string
       type: object
+    GetRouteOutput:
+      description: Response for getting a single route (V2)
+      properties:
+        ApiId:
+          description: The API ID
+          type: string
+        ApiKeyRequired:
+          description: Specifies whether an API key is required for this route
+          type: boolean
+        AuthorizationScopes:
+          description: A list of authorization scopes configured on this route
+          items:
+            type: string
+          type: array
+        AuthorizationType:
+          description: The authorization type for the route
+          enum:
+            - NONE
+            - AWS_IAM
+            - CUSTOM
+            - JWT
+            - COGNITO_USER_POOLS
+            - MUTUAL_TLS
+          type: string
+        AuthorizerId:
+          description: The identifier of the Authorizer resource to be associated with this route
+          type: string
+        ModelSelectionExpression:
+          description: The model selection expression for the route
+          type: string
+        OperationName:
+          description: The operation name for the route
+          type: string
+        RequestModels:
+          additionalProperties:
+            type: string
+          description: The request models for the route
+          type: object
+        RequestParameters:
+          additionalProperties:
+            $ref: '#/components/schemas/ParameterConstraints'
+          description: The request parameters for the route
+          type: object
+        RouteId:
+          description: The route ID
+          type: string
+        RouteKey:
+          description: The route key for the route
+          type: string
+        RouteResponseSelectionExpression:
+          description: The route response selection expression for the route
+          type: string
+        Target:
+          description: The target for the route
+          type: string
+      type: object
     GetRoutesOutput:
       properties:
         Items:
@@ -4920,27 +4851,6 @@ components:
           items:
             type: string
           type: array
-      type: object
-    GetShardIteratorInput:
-      properties:
-        SequenceNumber:
-          type: string
-        ShardId:
-          type: string
-        ShardIteratorType:
-          enum:
-            - TRIM_HORIZON
-            - LATEST
-            - AT_SEQUENCE_NUMBER
-            - AFTER_SEQUENCE_NUMBER
-          type: string
-        StreamArn:
-          format: arn
-          type: string
-      required:
-        - StreamArn
-        - ShardId
-        - ShardIteratorType
       type: object
     GetShardIteratorOutput:
       properties:
@@ -5784,36 +5694,6 @@ components:
           description: The integration's URI
           format: uri
           type: string
-      type: object
-    InvokeUrlRequestV1:
-      description: Request body for generating an invoke URL (V1)
-      properties:
-        apiId:
-          description: The API ID
-          type: string
-        stageName:
-          description: The stage name
-          type: string
-      required:
-        - apiId
-        - stageName
-      type: object
-    InvokeUrlRequestV2:
-      description: Request body for generating an invoke URL (V2)
-      properties:
-        apiId:
-          description: The API ID
-          type: string
-        protocolType:
-          default: HTTP
-          description: Protocol type (defaults to HTTP)
-          type: string
-        stageName:
-          description: The stage name
-          type: string
-      required:
-        - apiId
-        - stageName
       type: object
     InvokeUrlResponse:
       properties:
@@ -7637,24 +7517,6 @@ components:
           items:
             type: string
           type: array
-      type: object
-    ListTagsForResourceInput:
-      properties:
-        ResourceId:
-          type: string
-        ResourceType:
-          enum:
-            - Parameter
-            - Document
-            - ManagedInstance
-            - MaintenanceWindow
-            - PatchBaseline
-            - OpsItem
-            - Automation
-          type: string
-      required:
-        - ResourceId
-        - ResourceType
       type: object
     ListTagsForResourceOutput:
       properties:
@@ -13258,43 +13120,6 @@ paths:
       summary: Get invoke URL (V2)
       tags:
         - API Gateway
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /apigateway/apis/{apiId}/invoke-url?stageName=...&protocolType=...
-        Generates the invocation URL for an HTTP API (V2) stage.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getInvokeUrlV2
-      parameters:
-        - $ref: ../common/_parameters.yaml#/components/parameters/ApiIdPath
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InvokeUrlRequestV2'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/InvokeUrlResponse
-          description: Invoke URL
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get invoke URL (V2)
-      tags:
-        - API Gateway
   /apigateway/apis/{apiId}/routes:
     get:
       description: |
@@ -13380,6 +13205,34 @@ paths:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
       summary: Delete route (V2)
+      tags:
+        - API Gateway
+    get:
+      description: |
+        Returns a single route for a given HTTP API (V2).
+      operationId: getRoute
+      parameters:
+        - $ref: ../common/_parameters.yaml#/components/parameters/ApiIdPath
+        - description: Route ID
+          in: path
+          name: routeId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetRouteOutput'
+          description: Route details
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Get route (V2)
       tags:
         - API Gateway
     put:
@@ -13962,43 +13815,6 @@ paths:
           required: true
           schema:
             type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/InvokeUrlResponse
-          description: Invoke URL
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get invoke URL (V1)
-      tags:
-        - API Gateway
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /apigateway/rest-apis/{restApiId}/invoke-url?apiId=...&stageName=...
-        Generates the invocation URL for a REST API (V1) stage.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getInvokeUrlV1
-      parameters:
-        - $ref: ../common/_parameters.yaml#/components/parameters/RestApiIdPath
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/InvokeUrlRequestV1'
-        required: true
       responses:
         "200":
           content:
@@ -15676,12 +15492,10 @@ paths:
       tags:
         - CloudWatch
     post:
-      deprecated: true
       description: |
-        Deprecated: use GET /cloudwatch/metrics/data.
-        Returns metric data with advanced querying support using
-        MetricDataQueries, including math expressions and metric insights.
-        Accepts both camelCase and TitleCase JSON keys.
+        POST fallback for GET /cloudwatch/metrics/data when the URL-encoded
+        params query would exceed URL length limits. Accepts the same
+        GetMetricDataInput JSON body as the GET params query parameter.
       operationId: getMetricDataLegacy
       requestBody:
         content:
@@ -15708,7 +15522,7 @@ paths:
               schema:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
-      summary: Get metric data (deprecated)
+      summary: Get metric data (POST fallback)
       tags:
         - CloudWatch
   /cloudwatch/metrics/statistics:
@@ -15792,42 +15606,6 @@ paths:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
       summary: Get metric statistics
-      tags:
-        - CloudWatch
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /cloudwatch/metrics/statistics.
-        Returns statistics for a specific metric over a time range.
-        Requires Namespace, MetricName, StartTime, EndTime, and Period.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getMetricStatisticsLegacy
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetMetricStatisticsInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetMetricStatisticsOutput'
-          description: Metric statistics
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get metric statistics (deprecated)
       tags:
         - CloudWatch
   /cognito/admin-initiate-auth:
@@ -17246,44 +17024,6 @@ paths:
       summary: Get shard iterator
       tags:
         - DynamoDB Streams
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /dynamodb-streams/streams/{streamArn}/shards/{shardId}/iterator.
-        Returns a shard iterator for reading records from a DynamoDB stream shard.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getShardIteratorLegacy
-      parameters:
-        - $ref: ../common/_parameters.yaml#/components/parameters/StreamArnPath
-        - $ref: ../common/_parameters.yaml#/components/parameters/ShardIdPath
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetShardIteratorInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetShardIteratorOutput'
-          description: Shard iterator
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get shard iterator (deprecated)
-      tags:
-        - DynamoDB Streams
   /dynamodb-streams/streams/{streamArn}/shards/{shardId}/records:
     get:
       description: |
@@ -17327,44 +17067,6 @@ paths:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
       summary: Get records
-      tags:
-        - DynamoDB Streams
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /dynamodb-streams/streams/{streamArn}/shards/{shardId}/records.
-        Returns records from a DynamoDB stream shard using a shard iterator.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getRecordsLegacy
-      parameters:
-        - $ref: ../common/_parameters.yaml#/components/parameters/StreamArnPath
-        - $ref: ../common/_parameters.yaml#/components/parameters/ShardIdPath
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetRecordsInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetRecordsOutput'
-          description: Records retrieved
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get records (deprecated)
       tags:
         - DynamoDB Streams
   /dynamodb/batch-get-item:
@@ -18648,56 +18350,6 @@ paths:
       summary: Batch get images
       tags:
         - ECR
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /ecr/images/batch-get/{repositoryName}.
-        Fetches image manifests for the given image IDs. Honors
-        acceptedMediaTypes (e.g. application/vnd.oci.image.manifest.v1+json).
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: batchGetImageLegacy
-      parameters:
-        - description: The repository name
-          example: my-app
-          in: path
-          name: repositoryName
-          required: true
-          schema:
-            type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BatchGetImageInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BatchGetImageOutput'
-          description: Image manifests
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Repository not found
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Batch get images (deprecated)
-      tags:
-        - ECR
   /ecr/images/details/{repositoryName}:
     get:
       description: |
@@ -18981,6 +18633,723 @@ paths:
       summary: Update tags
       tags:
         - ECR
+  /ecs/clusters:
+    get:
+      description: |
+        Returns a list of Amazon ECS clusters.
+      operationId: listClusters
+      parameters:
+        - description: Pagination token from previous response
+          in: query
+          name: nextToken
+          required: false
+          schema:
+            type: string
+        - description: Maximum number of clusters to return
+          in: query
+          name: maxResults
+          required: false
+          schema:
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSListClustersOutput
+          description: List of clusters
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: List clusters
+      tags:
+        - ECS
+    post:
+      description: |
+        Creates a new Amazon ECS cluster.
+        Accepts both camelCase and TitleCase JSON keys.
+      operationId: createCluster
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: ../common/_components.yaml#/components/schemas/ECSCreateClusterInput
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSCreateClusterOutput
+          description: Cluster created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Create cluster
+      tags:
+        - ECS
+  /ecs/clusters/{clusterName}:
+    delete:
+      description: |
+        Deletes a specific cluster.
+      operationId: deleteCluster
+      parameters:
+        - description: The cluster name or full ARN
+          in: path
+          name: clusterName
+          required: true
+          schema:
+            pattern: .+
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDeleteClusterOutput
+          description: Cluster deleted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Delete cluster
+      tags:
+        - ECS
+    get:
+      description: |
+        Returns detailed information about a specific cluster.
+      operationId: describeCluster
+      parameters:
+        - description: The cluster name or full ARN
+          in: path
+          name: clusterName
+          required: true
+          schema:
+            pattern: .+
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDescribeClusterOutput
+          description: Cluster details
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Describe cluster
+      tags:
+        - ECS
+  /ecs/services:
+    get:
+      description: |
+        Returns a list of services in a cluster.
+      operationId: listServices
+      parameters:
+        - description: The cluster name or ARN
+          in: query
+          name: cluster
+          required: false
+          schema:
+            type: string
+        - description: Pagination token
+          in: query
+          name: nextToken
+          required: false
+          schema:
+            type: string
+        - description: Maximum number to return
+          in: query
+          name: maxResults
+          required: false
+          schema:
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Filter by launch type
+          in: query
+          name: launchType
+          required: false
+          schema:
+            enum:
+              - EC2
+              - FARGATE
+              - EXTERNAL
+            type: string
+        - description: Filter by scheduling strategy
+          in: query
+          name: schedulingStrategy
+          required: false
+          schema:
+            enum:
+              - REPLICA
+              - DAEMON
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSListServicesOutput
+          description: List of services
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: List services
+      tags:
+        - ECS
+    post:
+      description: |
+        Creates a new service in a cluster.
+        Accepts both camelCase and TitleCase JSON keys.
+      operationId: createService
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: ../common/_components.yaml#/components/schemas/ECSCreateServiceInput
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSCreateServiceOutput
+          description: Service created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Create service
+      tags:
+        - ECS
+  /ecs/services/{service}:
+    delete:
+      description: |
+        Deletes a service.
+        Accepts optional Cluster and Force fields in the request body.
+      operationId: deleteService
+      parameters:
+        - description: The service name or ARN
+          in: path
+          name: service
+          required: true
+          schema:
+            pattern: .+
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDeleteServiceOutput
+          description: Service deleted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Delete service
+      tags:
+        - ECS
+    get:
+      description: |
+        Returns details of a service.
+      operationId: describeService
+      parameters:
+        - description: The service name or ARN
+          in: path
+          name: service
+          required: true
+          schema:
+            pattern: .+
+            type: string
+        - description: The cluster name or ARN
+          in: query
+          name: Cluster
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDescribeServiceOutput
+          description: Service details
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Describe service
+      tags:
+        - ECS
+  /ecs/task-definition-families:
+    get:
+      description: |
+        Returns a list of task definition families.
+      operationId: listTaskDefinitionFamilies
+      parameters:
+        - description: Filter by family prefix
+          in: query
+          name: familyPrefix
+          required: false
+          schema:
+            type: string
+        - description: Pagination token
+          in: query
+          name: nextToken
+          required: false
+          schema:
+            type: string
+        - description: Maximum number to return
+          in: query
+          name: maxResults
+          required: false
+          schema:
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSListTaskDefinitionFamiliesOutput
+          description: List of task definition families
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: List task definition families
+      tags:
+        - ECS
+  /ecs/task-definitions:
+    get:
+      description: |
+        Returns a list of task definition revisions.
+      operationId: listTaskDefinitions
+      parameters:
+        - description: Filter by family prefix
+          in: query
+          name: familyPrefix
+          required: false
+          schema:
+            type: string
+        - description: Pagination token
+          in: query
+          name: nextToken
+          required: false
+          schema:
+            type: string
+        - description: Maximum number to return
+          in: query
+          name: maxResults
+          required: false
+          schema:
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Sort order
+          in: query
+          name: sort
+          required: false
+          schema:
+            enum:
+              - ASC
+              - DESC
+            type: string
+        - description: Filter by status
+          in: query
+          name: status
+          required: false
+          schema:
+            enum:
+              - ACTIVE
+              - INACTIVE
+              - DELETE_IN_PROGRESS
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSListTaskDefinitionsOutput
+          description: List of task definitions
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: List task definitions
+      tags:
+        - ECS
+    post:
+      description: |
+        Registers a new task definition.
+        Accepts both camelCase and TitleCase JSON keys.
+      operationId: registerTaskDefinition
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: ../common/_components.yaml#/components/schemas/ECSRegisterTaskDefinitionInput
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSRegisterTaskDefinitionOutput
+          description: Task definition registered
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Register task definition
+      tags:
+        - ECS
+  /ecs/task-definitions/{taskDefinitionArn}:
+    delete:
+      description: |
+        Deregisters a task definition.
+      operationId: deregisterTaskDefinition
+      parameters:
+        - description: The task definition ARN
+          in: path
+          name: taskDefinitionArn
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDeregisterTaskDefinitionOutput
+          description: Task definition deregistered
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Deregister task definition
+      tags:
+        - ECS
+    get:
+      description: |
+        Returns a task definition description.
+      operationId: describeTaskDefinition
+      parameters:
+        - description: The task definition ARN
+          in: path
+          name: taskDefinitionArn
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDescribeTaskDefinitionOutput
+          description: Task definition details
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Describe task definition
+      tags:
+        - ECS
+  /ecs/tasks:
+    get:
+      description: |
+        Returns a list of tasks in a cluster.
+      operationId: listTasks
+      parameters:
+        - description: The cluster name or ARN
+          in: query
+          name: cluster
+          required: false
+          schema:
+            type: string
+        - description: Filter by task definition family
+          in: query
+          name: family
+          required: false
+          schema:
+            type: string
+        - description: Pagination token
+          in: query
+          name: nextToken
+          required: false
+          schema:
+            type: string
+        - description: Maximum number to return
+          in: query
+          name: maxResults
+          required: false
+          schema:
+            format: int32
+            maximum: 100
+            minimum: 1
+            type: integer
+        - description: Filter by startedBy
+          in: query
+          name: startedBy
+          required: false
+          schema:
+            type: string
+        - description: Filter by service name
+          in: query
+          name: serviceName
+          required: false
+          schema:
+            type: string
+        - description: Filter by desired status
+          in: query
+          name: desiredStatus
+          required: false
+          schema:
+            enum:
+              - RUNNING
+              - PENDING
+              - STOPPED
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSListTasksOutput
+          description: List of tasks
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: List tasks
+      tags:
+        - ECS
+    post:
+      description: |
+        Starts a new task using the specified task definition.
+        Accepts both camelCase and TitleCase JSON keys.
+      operationId: runTask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: ../common/_components.yaml#/components/schemas/ECSRunTaskInput
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSRunTaskOutput
+          description: Task started
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Run task
+      tags:
+        - ECS
+  /ecs/tasks/{taskArn}:
+    get:
+      description: |
+        Returns description of a task.
+      operationId: describeTask
+      parameters:
+        - description: The task ARN
+          in: path
+          name: taskArn
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSDescribeTaskOutput
+          description: Task details
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Describe task
+      tags:
+        - ECS
+  /ecs/tasks/stop:
+    post:
+      description: |
+        Stops a running task.
+        Accepts both camelCase and TitleCase JSON keys.
+      operationId: stopTask
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: ../common/_components.yaml#/components/schemas/ECSStopTaskInput
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ECSStopTaskOutput
+          description: Task stopped
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
+          description: Internal server error
+      summary: Stop task
+      tags:
+        - ECS
   /elasticache/cache-clusters:
     get:
       description: |
@@ -19828,7 +20197,7 @@ paths:
     get:
       description: |
         Multiplexed endpoint:
-        - If `policyArn` query parameter is provided: returns the specific policy by ARN (same as POST /iam/policies/get)
+        - If `policyArn` query parameter is provided: returns the specific policy by ARN
         - Otherwise: lists all managed policies in the account with optional filtering and pagination
 
         Query parameter: policyArn (string, optional)
@@ -19940,42 +20309,6 @@ paths:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
       summary: Delete policy
-      tags:
-        - IAM
-  /iam/policies/get:
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /iam/policies?policyArn=... instead.
-        Retrieves information about the specified managed policy.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getPolicy
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetPolicyRequest'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetPolicyOutput'
-          description: Policy details
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get policy
       tags:
         - IAM
   /iam/roles:
@@ -20843,44 +21176,6 @@ paths:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
       summary: Get shard iterator
-      tags:
-        - Kinesis
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /kinesis/streams/{streamName}/shards/{shardId}/iterator.
-        Gets a shard iterator for reading records from a shard.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getShardIteratorLegacy
-      parameters:
-        - $ref: ../common/_parameters.yaml#/components/parameters/StreamNamePath
-        - $ref: ../common/_parameters.yaml#/components/parameters/ShardIdPath
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetShardIteratorInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetShardIteratorOutput'
-          description: Shard iterator
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get shard iterator (deprecated)
       tags:
         - Kinesis
   /kinesis/streams/{streamName}/shards/{shardId}/merge:
@@ -23479,41 +23774,6 @@ paths:
       summary: Get random password
       tags:
         - Secrets Manager
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /secrets-manager/random-password with query parameters instead.
-        Generates a random password with configurable complexity rules.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getRandomPassword
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetRandomPasswordInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetRandomPasswordOutput'
-          description: Random password generated
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get random password (deprecated)
-      tags:
-        - Secrets Manager
   /secrets-manager/secrets:
     get:
       description: |
@@ -24847,7 +25107,7 @@ paths:
     get:
       description: |
         Multiplexed endpoint:
-        - If `names` query parameter is provided: performs batch GetParameters (same as POST /ssm/parameters/batch)
+        - If `names` query parameter is provided: performs batch GetParameters
         - Otherwise: performs DescribeParameters (list)
 
         Query parameters for batch mode: names (CSV, required), withDecryption (boolean, optional).
@@ -25081,42 +25341,6 @@ paths:
       summary: Get parameter history
       tags:
         - SSM
-  /ssm/parameters/batch:
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /ssm/parameters?names=...&withDecryption=... instead.
-        Returns the values of multiple SSM parameters by name.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: getParameters
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetParametersInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetParametersOutput'
-          description: Parameter values
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: Get parameters (batch)
-      tags:
-        - SSM
   /ssm/tags:
     get:
       description: |
@@ -25225,42 +25449,6 @@ paths:
                 $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
           description: Internal server error
       summary: Remove tags from resource
-      tags:
-        - SSM
-  /ssm/tags/list:
-    post:
-      deprecated: true
-      description: |
-        Deprecated: use GET /ssm/tags?resourceId=...&resourceType=... instead.
-        Returns all tags on an SSM resource.
-        Accepts both camelCase and TitleCase JSON keys.
-      operationId: listTagsForResource
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ListTagsForResourceInput'
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ListTagsForResourceOutput'
-          description: Tags listed
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Invalid request
-        "500":
-          content:
-            application/json:
-              schema:
-                $ref: ../common/_components.yaml#/components/schemas/ErrorResponse
-          description: Internal server error
-      summary: List tags for resource
       tags:
         - SSM
   /step-functions/executions/{executionArn}:

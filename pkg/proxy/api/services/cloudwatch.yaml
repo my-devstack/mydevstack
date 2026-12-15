@@ -344,42 +344,6 @@ paths:
             application/json:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-    post:
-      tags: [CloudWatch]
-      summary: Get metric statistics (deprecated)
-      description: |
-        Deprecated: use GET /cloudwatch/metrics/statistics.
-        Returns statistics for a specific metric over a time range.
-        Requires Namespace, MetricName, StartTime, EndTime, and Period.
-        Accepts both camelCase and TitleCase JSON keys.
-      deprecated: true
-      operationId: getMetricStatisticsLegacy
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GetMetricStatisticsInput'
-      responses:
-        "200":
-          description: Metric statistics
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/GetMetricStatisticsOutput'
-        "400":
-          description: Invalid request
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-        "500":
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
-
   /cloudwatch/metrics/data:
     get:
       tags: [CloudWatch]
@@ -416,13 +380,11 @@ paths:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
     post:
       tags: [CloudWatch]
-      summary: Get metric data (deprecated)
+      summary: Get metric data (POST fallback)
       description: |
-        Deprecated: use GET /cloudwatch/metrics/data.
-        Returns metric data with advanced querying support using
-        MetricDataQueries, including math expressions and metric insights.
-        Accepts both camelCase and TitleCase JSON keys.
-      deprecated: true
+        POST fallback for GET /cloudwatch/metrics/data when the URL-encoded
+        params query would exceed URL length limits. Accepts the same
+        GetMetricDataInput JSON body as the GET params query parameter.
       operationId: getMetricDataLegacy
       requestBody:
         required: true
@@ -970,40 +932,6 @@ components:
     # ============================================================
     # GetMetricStatistics
     # ============================================================
-    GetMetricStatisticsInput:
-      type: object
-      required: [Namespace, MetricName, StartTime, EndTime, Period]
-      properties:
-        Namespace:
-          type: string
-        MetricName:
-          type: string
-        Dimensions:
-          type: array
-          items:
-            $ref: '#/components/schemas/Dimension'
-        StartTime:
-          type: string
-          format: date-time
-        EndTime:
-          type: string
-          format: date-time
-        Period:
-          type: integer
-          format: int32
-        Statistics:
-          type: array
-          items:
-            type: string
-            enum: [SampleCount, Average, Sum, Minimum, Maximum]
-        ExtendedStatistics:
-          type: array
-          items:
-            type: string
-        Unit:
-          type: string
-          enum: [Seconds, Microseconds, Milliseconds, Bytes, Kilobytes, Megabytes, Gigabytes, Terabytes, Bits, Kilobits, Megabits, Gigabits, Terabits, Percent, Count, Bytes/Second, Kilobytes/Second, Megabytes/Second, Gigabytes/Second, Terabytes/Second, Bits/Second, Kilobits/Second, Megabits/Second, Gigabits/Second, Terabits/Second, Count/Second, None]
-
     GetMetricStatisticsOutput:
       type: object
       properties:

@@ -63,7 +63,7 @@ CONFIG_FILE=/etc/mydevstack/config.yaml ./mydevstack-proxy
 | Emulator | `http://localhost:4566` | Override with `AWS_ENDPOINT`. |
 | Storybook | `http://localhost:6006` | `pnpm run storybook` from `pkg/ui`. |
 
-In dev mode the Vite proxy (`pkg/ui/vite.config.ts`) forwards `/health`, `/proxy`, `/s3`, `/ec2`, `/dynamodb`, `/lambda`, `/sqs`, `/sns`, `/iam`, `/kms`, `/secretsmanager`, `/ssm`, `/apigateway`, `/apigatewayv2`, `/kinesis`, `/cloudformation`, `/cloudwatch`, `/cognito`, `/elasticache`, `/rds`, `/ses`, `/states`, `/opensearch`, `/msk`, `/ecs`, `/ecr`, `/cloudfront`, `/vpc`, `/sts` to the Go proxy.
+In dev mode the Vite proxy (`pkg/ui/vite.config.ts`) forwards `/health`, `/proxy`, `/s3`, `/iam`, `/lambda`, `/dynamodb`, `/dynamodb-streams`, `/sqs`, `/sns`, `/kms`, `/ssm`, `/cloudformation`, `/cloudwatch`, `/cloudwatch-logs`, `/secrets-manager`, `/elasticache`, `/rds`, `/sesv2`, `/kinesis`, `/msk`, `/opensearch`, `/apigateway`, `/step-functions`, `/cognito`, `/cloudfront` to the Go proxy.
 
 ## `/health` contract
 
@@ -141,7 +141,7 @@ Most AWS reads are now served over `GET` and work under read-only mode. The foll
 - **SSM** — `GetParameters` batch and `ListTagsForResource` (`GET /ssm/parameters`, `GET /ssm/tags`)
 - **IAM** — `GetPolicy` (`GET /iam/policies?policyArn=...`)
 - **Kinesis** — `GetShardIterator` (`GET /kinesis/streams/{streamName}/shards/{shardId}/iterator`)
-- **Secrets Manager** — `GetRandomPassword` (`GET /secretsmanager/random-password`)
+- **Secrets Manager** — `GetRandomPassword` (`GET /secrets-manager/random-password`)
 
 ### Reads that stay POST (by design)
 

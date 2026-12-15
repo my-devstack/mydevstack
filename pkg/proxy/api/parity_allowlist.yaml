@@ -1,0 +1,7 @@
+# Known, accepted drift between the chi router and openapi.yaml.
+#
+# Every entry MUST match a real mismatch (stale entries fail the parity test),
+# MUST have a reason and issue, and MUST NOT be expired.
+# Policy: this list only shrinks. New drift fails immediately.
+# Burn-down: B-03 (OpenAPI allowlist remediation).
+entries: []
