@@ -363,55 +363,6 @@ components:
           type: number
           description: Creation timestamp (Unix epoch)
 
-    StateMachineDescription:
-      type: object
-      properties:
-        StateMachineArn:
-          type: string
-        Name:
-          type: string
-        Status:
-          type: string
-          enum: [ACTIVE, DELETING]
-        Definition:
-          type: string
-          description: Amazon States Language definition (JSON string)
-        RoleArn:
-          type: string
-        Type:
-          type: string
-          enum: [STANDARD, EXPRESS]
-        CreationDate:
-          type: number
-        LoggingConfiguration:
-          type: object
-          properties:
-            Level:
-              type: string
-              enum: [ALL, ERROR, FATAL, OFF]
-            IncludeExecutionData:
-              type: boolean
-            Destinations:
-              type: array
-              items:
-                type: object
-                properties:
-                  CloudWatchLogsLogGroup:
-                    type: object
-                    properties:
-                      LogGroupArn:
-                        type: string
-        TracingConfiguration:
-          type: object
-          properties:
-            Enabled:
-              type: boolean
-        Label:
-          type: string
-        RevisionId:
-          type: string
-        Description:
-          type: string
 
     ExecutionListItem:
       type: object
@@ -437,40 +388,6 @@ components:
           type: integer
           format: int32
 
-    ExecutionDescription:
-      type: object
-      properties:
-        ExecutionArn:
-          type: string
-        StateMachineArn:
-          type: string
-        Name:
-          type: string
-        Status:
-          type: string
-          enum: [RUNNING, SUCCEEDED, FAILED, TIMED_OUT, ABORTED, PENDING_REDIRECT]
-        StartDate:
-          type: number
-        StopDate:
-          type: number
-        Input:
-          type: string
-          description: Execution input (JSON string)
-        InputDetails:
-          type: object
-          properties:
-            Included:
-              type: boolean
-        Output:
-          type: string
-          description: Execution output (JSON string)
-        OutputDetails:
-          type: object
-          properties:
-            Included:
-              type: boolean
-        TraceHeader:
-          type: string
 
     HistoryEvent:
       type: object
@@ -835,11 +752,6 @@ components:
     # ============================================================
     # DescribeStateMachine
     # ============================================================
-    DescribeStateMachineInput:
-      type: object
-      properties:
-        StateMachineArn:
-          type: string
 
     DescribeStateMachineOutput:
       type: object
@@ -945,11 +857,6 @@ components:
     # ============================================================
     # DeleteStateMachine
     # ============================================================
-    DeleteStateMachineInput:
-      type: object
-      properties:
-        StateMachineArn:
-          type: string
 
     DeleteStateMachineOutput:
       type: object
@@ -1014,11 +921,6 @@ components:
     # ============================================================
     # DescribeExecution
     # ============================================================
-    DescribeExecutionInput:
-      type: object
-      properties:
-        ExecutionArn:
-          type: string
 
     DescribeExecutionOutput:
       type: object

@@ -544,28 +544,7 @@ components:
           enum: [USE_DEFAULT_VALUE, REJECT_MESSAGE]
           description: Behavior when MX record check fails
 
-    Content:
-      type: object
-      required: [Data]
-      properties:
-        Data:
-          type: string
-          description: The content data (plain text or HTML)
-        Charset:
-          type: string
-          description: Character set (e.g., UTF-8)
 
-    Body:
-      type: object
-      properties:
-        Text:
-          allOf:
-            - $ref: '#/components/schemas/Content'
-          description: Plain text body
-        Html:
-          allOf:
-            - $ref: '#/components/schemas/Content'
-          description: HTML body
 
     Message:
       type: object

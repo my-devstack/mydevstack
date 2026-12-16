@@ -88,7 +88,7 @@ openapi-bundle: ## Bundle multi-file OpenAPI spec into single self-contained YAM
 openapi: openapi-bundle ## Alias for openapi-bundle
 
 openapi-lint: ## Lint bundled OpenAPI spec with pinned Redocly CLI (errors fail; warnings do not)
-	npx --yes @redocly/cli@2.93.0 lint pkg/proxy/api/openapi.yaml --max-problems=5000
+	npx --yes @redocly/cli@2.93.0 lint pkg/proxy/api/openapi.yaml --config redocly.yaml --max-problems=5000
 
 gen-api: ## Regenerate Go API package from bundled OpenAPI spec (pinned oapi-codegen)
 	@tmp=$$(mktemp); \
