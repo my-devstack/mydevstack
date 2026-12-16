@@ -110,7 +110,7 @@ paths:
       summary: Delete cluster
       description: |
         Deletes an MSK cluster.
-      operationId: deleteCluster
+      operationId: deleteMSKCluster
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/ClusterArnPath'
       responses:
@@ -425,10 +425,12 @@ components:
           additionalProperties:
             type: string
         Provisioned:
-          $ref: '#/components/schemas/Provisioned'
+          allOf:
+            - $ref: '#/components/schemas/Provisioned'
           description: Provisioned cluster details
         Serverless:
-          $ref: '#/components/schemas/Serverless'
+          allOf:
+            - $ref: '#/components/schemas/Serverless'
           description: Serverless cluster details
 
     # ============================================================
@@ -482,10 +484,12 @@ components:
             type: string
           description: Tags for the cluster
         Provisioned:
-          $ref: '#/components/schemas/Provisioned'
+          allOf:
+            - $ref: '#/components/schemas/Provisioned'
           description: Provisioned cluster configuration
         Serverless:
-          $ref: '#/components/schemas/Serverless'
+          allOf:
+            - $ref: '#/components/schemas/Serverless'
           description: Serverless cluster configuration
 
     CreateClusterV2Output:
@@ -509,7 +513,8 @@ components:
       type: object
       properties:
         ClusterInfo:
-          $ref: '#/components/schemas/ClusterInfo'
+          allOf:
+            - $ref: '#/components/schemas/ClusterInfo'
           description: Cluster information
 
     # ============================================================

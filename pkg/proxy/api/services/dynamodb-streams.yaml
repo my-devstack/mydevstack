@@ -14,7 +14,7 @@ paths:
       description: |
         Returns a list of DynamoDB streams for a table.
         Accepts both camelCase and TitleCase JSON keys.
-      operationId: listStreams
+      operationId: dynamodbStreamsListStreams
       requestBody:
         required: false
         content:
@@ -48,7 +48,7 @@ paths:
       description: |
         Returns detailed information about a DynamoDB stream, including
         shard details and key schema.
-      operationId: describeStream
+      operationId: dynamodbStreamsDescribeStream
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/StreamArnPath'
       responses:
@@ -72,7 +72,7 @@ paths:
       description: |
         Returns a shard iterator for reading records from a DynamoDB
         stream shard.
-      operationId: getShardIterator
+      operationId: dynamodbStreamsGetShardIterator
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/StreamArnPath'
         - $ref: '../common/_parameters.yaml#/components/parameters/ShardIdPath'
@@ -119,7 +119,7 @@ paths:
       summary: Get records
       description: |
         Returns records from a DynamoDB stream shard using a shard iterator.
-      operationId: getRecords
+      operationId: dynamodbStreamsGetRecords
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/StreamArnPath'
         - $ref: '../common/_parameters.yaml#/components/parameters/ShardIdPath'

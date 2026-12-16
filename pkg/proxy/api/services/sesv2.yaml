@@ -559,10 +559,12 @@ components:
       type: object
       properties:
         Text:
-          $ref: '#/components/schemas/Content'
+          allOf:
+            - $ref: '#/components/schemas/Content'
           description: Plain text body
         Html:
-          $ref: '#/components/schemas/Content'
+          allOf:
+            - $ref: '#/components/schemas/Content'
           description: HTML body
 
     Message:
@@ -570,17 +572,20 @@ components:
       required: [Subject, Body]
       properties:
         Subject:
-          $ref: '#/components/schemas/Content'
+          allOf:
+            - $ref: '#/components/schemas/Content'
           description: Email subject line
         Body:
-          $ref: '#/components/schemas/Body'
+          allOf:
+            - $ref: '#/components/schemas/Body'
           description: Email body
 
     EmailContent:
       type: object
       properties:
         Simple:
-          $ref: '#/components/schemas/Message'
+          allOf:
+            - $ref: '#/components/schemas/Message'
           description: Simple message with subject and body
         Raw:
           type: object
@@ -665,7 +670,8 @@ components:
       required: [Destination]
       properties:
         Destination:
-          $ref: '#/components/schemas/Destination'
+          allOf:
+            - $ref: '#/components/schemas/Destination'
           description: Destination for the bulk email entry
         ReplacementEmailContent:
           type: object
@@ -777,7 +783,8 @@ components:
           type: boolean
           description: Whether the identity is verified for sending
         DkimAttributes:
-          $ref: '#/components/schemas/DkimAttributes'
+          allOf:
+            - $ref: '#/components/schemas/DkimAttributes'
           description: DKIM attributes for the identity
 
     # ============================================================
@@ -838,10 +845,12 @@ components:
           type: string
           description: Sender email address
         Destination:
-          $ref: '#/components/schemas/Destination'
+          allOf:
+            - $ref: '#/components/schemas/Destination'
           description: Recipient destination
         Content:
-          $ref: '#/components/schemas/EmailContent'
+          allOf:
+            - $ref: '#/components/schemas/EmailContent'
           description: Email content
         ReplyToAddresses:
           type: array

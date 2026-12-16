@@ -332,7 +332,8 @@ components:
             $ref: '#/components/schemas/S3Bucket'
           description: The list of buckets owned by the requester
         Owner:
-          $ref: '#/components/schemas/S3Owner'
+          allOf:
+            - $ref: '#/components/schemas/S3Owner'
           description: The owner of the buckets listed
         ContinuationToken:
           type: string
@@ -1704,3 +1705,601 @@ components:
         MaxItems:
           type: integer
           format: int32
+
+    # --- ECS Types ---
+
+    ECSTag:
+      type: object
+      required: [Key, Value]
+      properties:
+        Key:
+          type: string
+        Value:
+          type: string
+
+    ECSKeyValuePair:
+      type: object
+      properties:
+        Name:
+          type: string
+        Value:
+          type: string
+
+    ECSPortMapping:
+      type: object
+      properties:
+        Name:
+          type: string
+        ContainerPort:
+          type: integer
+          format: int32
+        HostPort:
+          type: integer
+          format: int32
+        Protocol:
+          type: string
+          enum: [tcp, udp]
+        AppProtocol:
+          type: string
+
+    ECSMountPoint:
+      type: object
+      properties:
+        SourceVolume:
+          type: string
+        ContainerPath:
+          type: string
+        ReadOnly:
+          type: boolean
+
+    ECSVolumeFrom:
+      type: object
+      properties:
+        SourceContainer:
+          type: string
+        ReadOnly:
+          type: boolean
+
+    ECSLogConfiguration:
+      type: object
+      properties:
+        LogDriver:
+          type: string
+        Options:
+          type: object
+          additionalProperties:
+            type: string
+
+    ECSHealthCheck:
+      type: object
+      properties:
+        Command:
+          type: array
+          items:
+            type: string
+        Interval:
+          type: integer
+          format: int32
+        Timeout:
+          type: integer
+          format: int32
+        Retries:
+          type: integer
+          format: int32
+        StartPeriod:
+          type: integer
+          format: int32
+
+    ECSContainerDefinition:
+      type: object
+      properties:
+        Name:
+          type: string
+        Image:
+          type: string
+        Essential:
+          type: boolean
+        Cpu:
+          type: integer
+          format: int32
+        Memory:
+          type: integer
+          format: int32
+        MemoryReservation:
+          type: integer
+          format: int32
+        Command:
+          type: array
+          items:
+            type: string
+        EntryPoint:
+          type: array
+          items:
+            type: string
+        WorkingDirectory:
+          type: string
+        User:
+          type: string
+        Environment:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSKeyValuePair'
+        PortMappings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSPortMapping'
+        MountPoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSMountPoint'
+        VolumesFrom:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSVolumeFrom'
+        LogConfiguration:
+          $ref: '#/components/schemas/ECSLogConfiguration'
+        HealthCheck:
+          $ref: '#/components/schemas/ECSHealthCheck'
+        Privileged:
+          type: boolean
+        ReadonlyRootFilesystem:
+          type: boolean
+
+    ECSVolume:
+      type: object
+      properties:
+        Name:
+          type: string
+        Host:
+          type: object
+          properties:
+            SourcePath:
+              type: string
+
+    ECSTaskDefinition:
+      type: object
+      properties:
+        TaskDefinitionArn:
+          type: string
+        Family:
+          type: string
+        Revision:
+          type: integer
+          format: int32
+        Status:
+          type: string
+          enum: [ACTIVE, INACTIVE, DELETE_IN_PROGRESS]
+        ContainerDefinitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSContainerDefinition'
+        Volumes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSVolume'
+        Cpu:
+          type: string
+        Memory:
+          type: string
+        NetworkMode:
+          type: string
+        ExecutionRoleArn:
+          type: string
+        TaskRoleArn:
+          type: string
+        RequiresCompatibilities:
+          type: array
+          items:
+            type: string
+        RegisteredAt:
+          type: string
+          format: date-time
+        RegisteredBy:
+          type: string
+
+    ECSCluster:
+      type: object
+      properties:
+        ClusterArn:
+          type: string
+        ClusterName:
+          type: string
+        Status:
+          type: string
+        RunningTasksCount:
+          type: integer
+          format: int32
+        PendingTasksCount:
+          type: integer
+          format: int32
+        ActiveServicesCount:
+          type: integer
+          format: int32
+        RegisteredContainerInstancesCount:
+          type: integer
+          format: int32
+        AvailableContainerInstancesCount:
+          type: integer
+          format: int32
+        FailedTasksCount:
+          type: integer
+          format: int32
+
+    ECSContainer:
+      type: object
+      properties:
+        ContainerArn:
+          type: string
+        TaskArn:
+          type: string
+        Name:
+          type: string
+        Image:
+          type: string
+        LastStatus:
+          type: string
+        ExitCode:
+          type: integer
+          format: int32
+        Reason:
+          type: string
+        HealthStatus:
+          type: string
+        Cpu:
+          type: string
+        Memory:
+          type: string
+
+    ECSTask:
+      type: object
+      properties:
+        TaskArn:
+          type: string
+        TaskDefinitionArn:
+          type: string
+        ClusterArn:
+          type: string
+        LastStatus:
+          type: string
+        DesiredStatus:
+          type: string
+        Cpu:
+          type: string
+        Memory:
+          type: string
+        StartedAt:
+          type: string
+          format: date-time
+        StartedBy:
+          type: string
+        StoppedAt:
+          type: string
+          format: date-time
+        StoppedReason:
+          type: string
+        StopCode:
+          type: string
+        Group:
+          type: string
+        LaunchType:
+          type: string
+        Containers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSContainer'
+
+    ECSService:
+      type: object
+      properties:
+        ServiceArn:
+          type: string
+        ServiceName:
+          type: string
+        ClusterArn:
+          type: string
+        Status:
+          type: string
+        DesiredCount:
+          type: integer
+          format: int32
+        RunningCount:
+          type: integer
+          format: int32
+        PendingCount:
+          type: integer
+          format: int32
+        TaskDefinition:
+          type: string
+        LaunchType:
+          type: string
+        RoleArn:
+          type: string
+        CreatedAt:
+          type: string
+          format: date-time
+        EnableExecuteCommand:
+          type: boolean
+
+    ECSFailure:
+      type: object
+      properties:
+        Arn:
+          type: string
+        Reason:
+          type: string
+
+    ECSListClustersOutput:
+      type: object
+      properties:
+        ClusterArns:
+          type: array
+          items:
+            type: string
+        NextToken:
+          type: string
+
+    ECSCreateClusterInput:
+      type: object
+      properties:
+        ClusterName:
+          type: string
+        Tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTag'
+        EnableExecuteCommand:
+          type: boolean
+
+    ECSCreateClusterOutput:
+      type: object
+      properties:
+        Cluster:
+          $ref: '#/components/schemas/ECSCluster'
+
+    ECSDescribeClusterOutput:
+      type: object
+      properties:
+        Clusters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSCluster'
+        Failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSFailure'
+
+    ECSDeleteClusterOutput:
+      type: object
+      properties:
+        Cluster:
+          $ref: '#/components/schemas/ECSCluster'
+
+    ECSListTaskDefinitionsOutput:
+      type: object
+      properties:
+        TaskDefinitionArns:
+          type: array
+          items:
+            type: string
+        NextToken:
+          type: string
+
+    ECSRegisterTaskDefinitionInput:
+      type: object
+      required: [Family, ContainerDefinitions]
+      properties:
+        Family:
+          type: string
+        ContainerDefinitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSContainerDefinition'
+        Volumes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSVolume'
+        Cpu:
+          type: string
+        Memory:
+          type: string
+        NetworkMode:
+          type: string
+        ExecutionRoleArn:
+          type: string
+        TaskRoleArn:
+          type: string
+        RequiresCompatibilities:
+          type: array
+          items:
+            type: string
+        Tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTag'
+
+    ECSRegisterTaskDefinitionOutput:
+      type: object
+      properties:
+        TaskDefinition:
+          $ref: '#/components/schemas/ECSTaskDefinition'
+        Tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTag'
+
+    ECSDescribeTaskDefinitionOutput:
+      type: object
+      properties:
+        TaskDefinition:
+          $ref: '#/components/schemas/ECSTaskDefinition'
+        Tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTag'
+
+    ECSDeregisterTaskDefinitionOutput:
+      type: object
+      properties:
+        TaskDefinition:
+          $ref: '#/components/schemas/ECSTaskDefinition'
+
+    ECSListTaskDefinitionFamiliesOutput:
+      type: object
+      properties:
+        Families:
+          type: array
+          items:
+            type: string
+        NextToken:
+          type: string
+
+    ECSRunTaskInput:
+      type: object
+      required: [TaskDefinition]
+      properties:
+        Cluster:
+          type: string
+        TaskDefinition:
+          type: string
+        Count:
+          type: integer
+          format: int32
+        LaunchType:
+          type: string
+          enum: [EC2, FARGATE, EXTERNAL]
+        StartedBy:
+          type: string
+        Group:
+          type: string
+        EnableExecuteCommand:
+          type: boolean
+        Overrides:
+          type: object
+          properties:
+            ContainerOverrides:
+              type: array
+              items:
+                type: object
+                properties:
+                  Name:
+                    type: string
+                  Command:
+                    type: array
+                    items:
+                      type: string
+                  Environment:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ECSKeyValuePair'
+
+    ECSRunTaskOutput:
+      type: object
+      properties:
+        Tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTask'
+        Failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSFailure'
+
+    ECSListTasksOutput:
+      type: object
+      properties:
+        TaskArns:
+          type: array
+          items:
+            type: string
+        NextToken:
+          type: string
+
+    ECSDescribeTaskOutput:
+      type: object
+      properties:
+        Tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTask'
+        Failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSFailure'
+
+    ECSStopTaskInput:
+      type: object
+      required: [Task]
+      properties:
+        Task:
+          type: string
+        Cluster:
+          type: string
+        Reason:
+          type: string
+
+    ECSStopTaskOutput:
+      type: object
+      properties:
+        Task:
+          $ref: '#/components/schemas/ECSTask'
+
+    ECSListServicesOutput:
+      type: object
+      properties:
+        ServiceArns:
+          type: array
+          items:
+            type: string
+        NextToken:
+          type: string
+
+    ECSCreateServiceInput:
+      type: object
+      required: [ServiceName]
+      properties:
+        Cluster:
+          type: string
+        ServiceName:
+          type: string
+        TaskDefinition:
+          type: string
+        DesiredCount:
+          type: integer
+          format: int32
+        Role:
+          type: string
+        LaunchType:
+          type: string
+          enum: [EC2, FARGATE, EXTERNAL]
+        EnableExecuteCommand:
+          type: boolean
+        Tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSTag'
+
+    ECSCreateServiceOutput:
+      type: object
+      properties:
+        Service:
+          $ref: '#/components/schemas/ECSService'
+        Failure:
+          $ref: '#/components/schemas/ECSFailure'
+
+    ECSDescribeServiceOutput:
+      type: object
+      properties:
+        Services:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSService'
+        Failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/ECSFailure'
+
+    ECSDeleteServiceOutput:
+      type: object
+      properties:
+        Service:
+          $ref: '#/components/schemas/ECSService'

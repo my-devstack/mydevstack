@@ -783,7 +783,8 @@ components:
       type: object
       properties:
         DomainStatus:
-          $ref: '#/components/schemas/DomainStatus'
+          allOf:
+            - $ref: '#/components/schemas/DomainStatus'
           description: Domain status after creation
 
     # ============================================================
@@ -793,7 +794,8 @@ components:
       type: object
       properties:
         DomainStatus:
-          $ref: '#/components/schemas/DomainStatus'
+          allOf:
+            - $ref: '#/components/schemas/DomainStatus'
           description: Domain status
 
     # ============================================================
@@ -839,7 +841,8 @@ components:
       type: object
       properties:
         DomainConfig:
-          $ref: '#/components/schemas/DomainConfig'
+          allOf:
+            - $ref: '#/components/schemas/DomainConfig'
           description: Updated domain configuration
         DryRunResults:
           type: object
@@ -856,7 +859,8 @@ components:
       type: object
       properties:
         DomainConfig:
-          $ref: '#/components/schemas/DomainConfig'
+          allOf:
+            - $ref: '#/components/schemas/DomainConfig'
           description: Domain configuration
 
     # ============================================================
@@ -866,7 +870,8 @@ components:
       type: object
       properties:
         DomainStatus:
-          $ref: '#/components/schemas/DomainStatus'
+          allOf:
+            - $ref: '#/components/schemas/DomainStatus'
           description: Domain status after deletion
 
     # ============================================================

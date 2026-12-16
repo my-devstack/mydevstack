@@ -6,7 +6,7 @@ ifneq ("$(wildcard $(FILE))","")
 	export $(shell grep -v '^$(HASH)' $(FILE) | sed 's/=.*//')
 endif
 
-.PHONY: help run-proxy run-ui build dist lint lint-proxy lint-ui test clean unit unit-coverage test-e2e openapi openapi-bundle spec-parity compose-up compose-up-floci compose-up-ministack compose-down
+.PHONY: help run-proxy run-ui build dist lint lint-proxy lint-ui test clean unit unit-coverage test-e2e openapi openapi-bundle openapi-lint hooks spec-parity compose-up compose-up-floci compose-up-ministack compose-down
 
 .DEFAULT_GOAL := help
 
@@ -23,6 +23,8 @@ help:
 	@echo "  make unit    - Run unit tests on proxy"
 	@echo "  make test-e2e  - Run E2E tests on UI"
 	@echo "  make mockery - Generate mocks for proxy"
+	@echo "  make openapi-lint - Lint bundled OpenAPI spec (errors fail, warnings do not)"
+	@echo "  make hooks   - Install opt-in Git hooks (.githooks/pre-push)"
 
 run-proxy:
 	go mod tidy && go run ./pkg/proxy/cmd/server
@@ -79,6 +81,13 @@ openapi-bundle: ## Bundle multi-file OpenAPI spec into single self-contained YAM
 	go run ./pkg/proxy/cmd/openapi-bundle
 
 openapi: openapi-bundle ## Alias for openapi-bundle
+
+openapi-lint: ## Lint bundled OpenAPI spec with pinned Redocly CLI (errors fail; warnings do not)
+	npx --yes @redocly/cli@2.93.0 lint pkg/proxy/api/openapi.yaml --max-problems=5000
+
+hooks: ## Install opt-in Git hooks (core.hooksPath=.githooks)
+	git config core.hooksPath .githooks
+	@echo "Git hooks installed from .githooks (core.hooksPath=.githooks)"
 
 spec-parity: ## Run OpenAPI<->chi router parity + bundler completeness tests
 	go test ./pkg/proxy/api/... ./pkg/proxy/cmd/openapi-bundle/... -count=1 -v

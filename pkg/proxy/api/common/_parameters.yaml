@@ -218,7 +218,7 @@ components:
         type: string
         pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       description: Event source mapping UUID
-      example: a1b2c3d4-5678-90ab-cdef-EXAMPLE11111
+      example: a1b2c3d4-5678-90ab-cdef-0123456789ab
 
     # Query parameters
 

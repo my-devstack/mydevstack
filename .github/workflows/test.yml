@@ -132,6 +132,11 @@ jobs:
           go-version: '1.26'
           cache: true
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Download dependencies
         run: cd pkg/proxy && go mod download
 
@@ -140,6 +145,9 @@ jobs:
 
       - name: Check bundle is up to date
         run: make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml
+
+      - name: Lint OpenAPI spec
+        run: make openapi-lint
 
   doc-links:
     name: Doc Link Check

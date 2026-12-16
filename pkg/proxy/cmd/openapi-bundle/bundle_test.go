@@ -204,3 +204,201 @@ func TestBundleRejectsMissingListedFile(t *testing.T) {
 		t.Fatal("expected error for missing listed service file")
 	}
 }
+
+// writeCommonFiles adds minimal common component and parameter files to a
+// temporary api dir.
+func writeCommonFiles(t *testing.T, dir string) {
+	t.Helper()
+	writeFile(t, filepath.Join(dir, "common", "_components.yaml"),
+		"components:\n  schemas:\n    Foo:\n      type: object\n      properties:\n        name: { type: string }\n")
+	writeFile(t, filepath.Join(dir, "common", "_parameters.yaml"),
+		"components:\n  parameters:\n    FooId:\n      name: fooId\n      in: path\n      required: true\n      schema: { type: string }\n")
+}
+
+// TestBundleRewritesRelativeCommonRefs verifies service-file refs pointing at
+// ../common/_*.yaml are rewritten to internal bundle pointers.
+func TestBundleRewritesRelativeCommonRefs(t *testing.T) {
+	dir := tempAPIDir(t,
+		"services:\n  - services/a.yaml\n",
+		map[string]string{
+			"a.yaml": `paths:
+  /a/{fooId}:
+    get:
+      parameters:
+        - $ref: '../common/_parameters.yaml#/components/parameters/FooId'
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '../common/_components.yaml#/components/schemas/Foo'
+`,
+		},
+	)
+	writeCommonFiles(t, dir)
+	out, err := bundleBytes(dir)
+	if err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+	got := string(out)
+	if strings.Contains(got, "../common/") || strings.Contains(got, "common/_") {
+		t.Fatalf("bundle still contains relative common refs:\n%s", got)
+	}
+	if !strings.Contains(got, "$ref: '#/components/schemas/Foo'") {
+		t.Errorf("missing rewritten schema ref:\n%s", got)
+	}
+	if !strings.Contains(got, "$ref: '#/components/parameters/FooId'") {
+		t.Errorf("missing rewritten parameter ref:\n%s", got)
+	}
+}
+
+// TestBundleRejectsUnresolvedRef verifies an internal ref with no target fails.
+func TestBundleRejectsUnresolvedRef(t *testing.T) {
+	dir := tempAPIDir(t,
+		"services:\n  - services/a.yaml\n",
+		map[string]string{
+			"a.yaml": `paths:
+  /a:
+    get:
+      tags: [A]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '../common/_components.yaml#/components/schemas/Missing'
+`,
+		},
+	)
+	writeCommonFiles(t, dir)
+	_, err := bundleBytes(dir)
+	if err == nil || !strings.Contains(err.Error(), "unresolved $ref") {
+		t.Fatalf("expected unresolved $ref error, got: %v", err)
+	}
+}
+
+// TestBundleRejectsExternalRef verifies non-common external refs are rejected.
+func TestBundleRejectsExternalRef(t *testing.T) {
+	dir := tempAPIDir(t,
+		"services:\n  - services/a.yaml\n",
+		map[string]string{
+			"a.yaml": `paths:
+  /a:
+    get:
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: 'other.yaml#/components/schemas/Foo'
+`,
+		},
+	)
+	_, err := bundleBytes(dir)
+	if err == nil || !strings.Contains(err.Error(), "external $ref") {
+		t.Fatalf("expected external $ref error, got: %v", err)
+	}
+}
+
+// TestBundleRejectsUndeclaredTag verifies operations must use declared tags.
+func TestBundleRejectsUndeclaredTag(t *testing.T) {
+	dir := tempAPIDir(t,
+		"tags:\n  - name: A\nservices:\n  - services/a.yaml\n",
+		map[string]string{
+			"a.yaml": `paths:
+  /a:
+    get:
+      tags: [B]
+      responses:
+        "200":
+          description: ok
+`,
+		},
+	)
+	_, err := bundleBytes(dir)
+	if err == nil || !strings.Contains(err.Error(), "undeclared tag \"B\"") {
+		t.Fatalf("expected undeclared tag error, got: %v", err)
+	}
+}
+
+// TestBundleMergesDefinitionsSchemas verifies definitions component schemas
+// are merged into the bundle and their common refs rewritten.
+func TestBundleMergesDefinitionsSchemas(t *testing.T) {
+	dir := tempAPIDir(t,
+		`tags:
+  - name: A
+services:
+  - services/a.yaml
+components:
+  schemas:
+    Alias:
+      $ref: common/_components.yaml#/components/schemas/Foo
+`,
+		map[string]string{
+			"a.yaml": `paths:
+  /a:
+    get:
+      tags: [A]
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alias'
+`,
+		},
+	)
+	writeCommonFiles(t, dir)
+	out, err := bundleBytes(dir)
+	if err != nil {
+		t.Fatalf("bundle: %v", err)
+	}
+	got := string(out)
+	if !strings.Contains(got, "Alias:") {
+		t.Errorf("definitions schema Alias not merged:\n%s", got)
+	}
+	if strings.Contains(got, "common/_components.yaml") {
+		t.Errorf("definitions schema ref not rewritten:\n%s", got)
+	}
+}
+
+// TestDefinitionsHasNoDeadCommonAliases verifies openapi.definitions.yaml no
+// longer carries dead alias schemas pointing at common/*.yaml (bundler would
+// merge them; aliases colliding with common names would self-reference).
+func TestDefinitionsHasNoDeadCommonAliases(t *testing.T) {
+	dir := apiDirPath(t)
+	def, err := loadYAMLFile(filepath.Join(dir, "openapi.definitions.yaml"))
+	if err != nil {
+		t.Fatalf("load definitions: %v", err)
+	}
+	for name, schema := range getMap(def, "components", "schemas") {
+		m, _ := schema.(map[string]any)
+		if ref, ok := m["$ref"].(string); ok && strings.Contains(ref, "common/") {
+			t.Errorf("definitions schema %q still uses dead common alias ref %q", name, ref)
+		}
+	}
+}
+
+// TestCommittedBundleHasNoExternalRefs verifies the committed openapi.yaml is
+// self-contained (no relative common refs) and every operation tag is declared.
+func TestCommittedBundleHasNoExternalRefs(t *testing.T) {
+	dir := apiDirPath(t)
+	b, err := os.ReadFile(filepath.Join(dir, "openapi.yaml"))
+	if err != nil {
+		t.Fatalf("read openapi.yaml: %v", err)
+	}
+	doc, err := parseYAMLBytes(b)
+	if err != nil {
+		t.Fatalf("parse openapi.yaml: %v", err)
+	}
+	if err := validateBundle(doc); err != nil {
+		t.Fatalf("committed openapi.yaml invalid: %v", err)
+	}
+	if strings.Contains(string(b), "../common/") || strings.Contains(string(b), "common/_") {
+		t.Fatal("committed openapi.yaml still contains relative common refs")
+	}
+}

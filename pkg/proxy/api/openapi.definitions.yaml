@@ -6,6 +6,9 @@ info:
     All POST/PUT endpoints accept lowercase JSON keys which are TitleCased
     for AWS SDK compatibility.
   version: "1.0.0"
+  license:
+    name: MIT
+    url: https://github.com/my-devstack/mydevstack/blob/main/LICENSE
   contact:
     name: MyDevStack
     url: https://my-devstack.github.io/
@@ -13,6 +16,9 @@ info:
 servers:
   - url: http://localhost:8081
     description: Local development (Moto/Ministack/Floci/LocalStack on :4566)
+
+security:
+  - MockSignature: []
 
 tags:
   - name: Management
@@ -46,7 +52,9 @@ tags:
   - name: Step Functions
     description: AWS Step Functions
   - name: API Gateway
-    description: API Gateway (V1 REST + V2 HTTP APIs)
+    description: API Gateway (V1 REST APIs)
+  - name: API Gateway V2
+    description: API Gateway v2 HTTP APIs
   - name: DynamoDB Streams
     description: Amazon DynamoDB Streams
   - name: SES
@@ -67,6 +75,10 @@ tags:
     description: Amazon Cognito Identity Provider
   - name: CloudFront
     description: Amazon CloudFront
+  - name: ECR
+    description: Amazon Elastic Container Registry
+  - name: ECS
+    description: Amazon Elastic Container Service
 
 services:
   - services/_management.yaml
@@ -105,21 +117,3 @@ components:
       in: header
       name: X-Mock-Signature
       description: Mock SigV4 signature for local development
-
-  schemas:
-    Error:
-      $ref: common/_components.yaml#/components/schemas/ErrorResponse
-    Health:
-      $ref: common/_components.yaml#/components/schemas/HealthResponse
-    RegionRequest:
-      $ref: common/_components.yaml#/components/schemas/RegionRequest
-    RegionResponse:
-      $ref: common/_components.yaml#/components/schemas/RegionResponse
-    PresignInput:
-      $ref: common/_components.yaml#/components/schemas/PresignInput
-    PresignedUrlResponse:
-      $ref: common/_components.yaml#/components/schemas/PresignedUrlResponse
-    S3ListObjectsV2Output:
-      $ref: common/_components.yaml#/components/schemas/S3ListObjectsV2Output
-    LambdaInvokeResponse:
-      $ref: common/_components.yaml#/components/schemas/LambdaInvokeResponse

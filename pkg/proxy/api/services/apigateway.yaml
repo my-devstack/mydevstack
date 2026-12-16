@@ -570,16 +570,19 @@ paths:
   /apigateway/apis/{apiId}/authorizers:
     get:
       operationId: ListAuthorizers
+      summary: List authorizers (V2)
       tags: [API Gateway V2]
       parameters: [{ name: apiId, in: path, required: true, schema: {type: string}}]
       responses:
         "200":
+          description: List of authorizers
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetAuthorizersV2Output'
     post:
       operationId: CreateAuthorizer
+      summary: Create authorizer (V2)
       tags: [API Gateway V2]
       parameters: [{ name: apiId, in: path, required: true, schema: {type: string}}]
       requestBody:
@@ -589,6 +592,7 @@ paths:
               $ref: '#/components/schemas/CreateAuthorizerInputV2'
       responses:
         "200":
+          description: Authorizer created
           content:
             application/json:
               schema:
@@ -596,18 +600,21 @@ paths:
   /apigateway/apis/{apiId}/authorizers/{authorizerId}:
     get:
       operationId: GetAuthorizer
+      summary: Get authorizer (V2)
       tags: [API Gateway V2]
-      parameters: [{ name: apiId, in: path }, { name: authorizerId, in: path }]
+      parameters: [{ name: apiId, in: path, required: true, schema: {type: string} }, { name: authorizerId, in: path, required: true, schema: {type: string} }]
       responses:
         "200":
+          description: Authorizer details
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthorizerV2'
     put:
       operationId: UpdateAuthorizer
+      summary: Update authorizer (V2)
       tags: [API Gateway V2]
-      parameters: [{ name: apiId, in: path }, { name: authorizerId, in: path }]
+      parameters: [{ name: apiId, in: path, required: true, schema: {type: string} }, { name: authorizerId, in: path, required: true, schema: {type: string} }]
       requestBody:
         content:
           application/json:
@@ -615,16 +622,19 @@ paths:
               $ref: '#/components/schemas/UpdateAuthorizerInputV2'
       responses:
         "200":
+          description: Authorizer updated
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthorizerV2'
     delete:
       operationId: DeleteAuthorizer
+      summary: Delete authorizer (V2)
       tags: [API Gateway V2]
-      parameters: [{ name: apiId, in: path }, { name: authorizerId, in: path }]
+      parameters: [{ name: apiId, in: path, required: true, schema: {type: string} }, { name: authorizerId, in: path, required: true, schema: {type: string} }]
       responses:
         "200":
+          description: Authorizer deleted
           content:
             application/json:
               schema:
@@ -1201,7 +1211,7 @@ paths:
       summary: Delete integration (V1)
       description: |
         Deletes an integration from a method in a REST API (V1).
-      operationId: deleteIntegration
+      operationId: deleteIntegrationV1
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/RestApiIdPath'
         - name: resourceId
@@ -1446,16 +1456,19 @@ paths:
   /apigateway/rest-apis/{restApiId}/authorizers:
     get:
       operationId: ListAuthorizersV1
+      summary: List authorizers (V1)
       tags: [API Gateway]
       parameters: [{ name: restApiId, in: path, required: true, schema: {type: string}}]
       responses:
         "200":
+          description: List of authorizers
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/GetAuthorizersV1Output'
     post:
       operationId: CreateAuthorizerV1
+      summary: Create authorizer (V1)
       tags: [API Gateway]
       parameters: [{ name: restApiId, in: path, required: true, schema: {type: string}}]
       requestBody:
@@ -1465,6 +1478,7 @@ paths:
               $ref: '#/components/schemas/CreateAuthorizerInputV1'
       responses:
         "200":
+          description: Authorizer created
           content:
             application/json:
               schema:
@@ -1472,18 +1486,21 @@ paths:
   /apigateway/rest-apis/{restApiId}/authorizers/{authorizerId}:
     get:
       operationId: GetAuthorizerV1
+      summary: Get authorizer (V1)
       tags: [API Gateway]
-      parameters: [{ name: restApiId, in: path }, { name: authorizerId, in: path }]
+      parameters: [{ name: restApiId, in: path, required: true, schema: {type: string} }, { name: authorizerId, in: path, required: true, schema: {type: string} }]
       responses:
         "200":
+          description: Authorizer details
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthorizerV1'
     put:
       operationId: UpdateAuthorizerV1
+      summary: Update authorizer (V1)
       tags: [API Gateway]
-      parameters: [{ name: restApiId, in: path }, { name: authorizerId, in: path }]
+      parameters: [{ name: restApiId, in: path, required: true, schema: {type: string} }, { name: authorizerId, in: path, required: true, schema: {type: string} }]
       requestBody:
         content:
           application/json:
@@ -1491,16 +1508,19 @@ paths:
               $ref: '#/components/schemas/UpdateAuthorizerInputV1'
       responses:
         "200":
+          description: Authorizer updated
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthorizerV1'
     delete:
       operationId: DeleteAuthorizerV1
+      summary: Delete authorizer (V1)
       tags: [API Gateway]
-      parameters: [{ name: restApiId, in: path }, { name: authorizerId, in: path }]
+      parameters: [{ name: restApiId, in: path, required: true, schema: {type: string} }, { name: authorizerId, in: path, required: true, schema: {type: string} }]
       responses:
         "200":
+          description: Authorizer deleted
           content:
             application/json:
               schema:
@@ -2514,7 +2534,8 @@ components:
             $ref: '#/components/schemas/MethodResponse'
           description: The method's responses
         methodIntegration:
-          $ref: '#/components/schemas/IntegrationV1'
+          allOf:
+            - $ref: '#/components/schemas/IntegrationV1'
           description: The method's integration
         authorizationFlags:
           type: string

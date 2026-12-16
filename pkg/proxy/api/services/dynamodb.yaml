@@ -205,7 +205,7 @@ paths:
         Key is sent in the request body (preferred over URL-encoded path param).
         Uses custom AttributeValue conversion for the Key field.
         Accepts both camelCase and TitleCase JSON keys.
-      operationId: deleteItem
+      operationId: deleteItemByBody
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/TableNamePath'
       requestBody:
