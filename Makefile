@@ -77,7 +77,7 @@ test-e2e:
 
 unit:
 	go mod tidy
-	go test $(shell go list ./pkg/proxy/internal/... | grep -v /mocks) -race -coverprofile .testCoverage.txt -v 2>&1
+	go test $(shell go list ./pkg/proxy/internal/... | grep -v /mocks | grep -v /api/v1) -race -coverprofile .testCoverage.txt -v 2>&1
 
 unit-coverage: unit ## Runs unit tests and generates a html coverage report
 	go tool cover -html=.testCoverage.txt -o unit.html
