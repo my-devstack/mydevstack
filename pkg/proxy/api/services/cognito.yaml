@@ -178,7 +178,7 @@ paths:
         Lists the users in the specified user pool.
         Supports pagination via PaginationToken and Limit.
         Accepts both camelCase and TitleCase JSON keys.
-      operationId: listUsers
+      operationId: cognitoListUsers
       parameters:
         - name: userPoolId
           in: path
@@ -374,7 +374,7 @@ paths:
         Lists the groups in the specified user pool.
         Supports pagination via NextToken and Limit.
         Accepts both camelCase and TitleCase JSON keys.
-      operationId: listGroups
+      operationId: cognitoListGroups
       parameters:
         - name: userPoolId
           in: path
@@ -414,7 +414,7 @@ paths:
       description: |
         Creates a new group in the specified user pool.
         Accepts both camelCase and TitleCase JSON keys.
-      operationId: createGroup
+      operationId: cognitoCreateGroup
       parameters:
         - name: userPoolId
           in: path
@@ -454,7 +454,7 @@ paths:
       summary: Get group
       description: |
         Gets the specified group from the user pool.
-      operationId: getGroup
+      operationId: cognitoGetGroup
       parameters:
         - name: userPoolId
           in: path
@@ -533,7 +533,7 @@ paths:
       summary: Delete group
       description: |
         Deletes the specified group from the user pool.
-      operationId: deleteGroup
+      operationId: cognitoDeleteGroup
       parameters:
         - name: userPoolId
           in: path
@@ -884,7 +884,7 @@ paths:
       summary: List users in group
       description: |
         Lists the users that belong to the specified group.
-      operationId: listUsersInGroup
+      operationId: cognitoListUsersInGroup
       parameters:
         - name: userPoolId
           in: path
@@ -1103,7 +1103,7 @@ paths:
       summary: List tags for resource
       description: |
         Lists the tags associated with the specified user pool.
-      operationId: listTagsForResource
+      operationId: cognitoListTagsForResource
       parameters:
         - name: userPoolId
           in: path
@@ -1132,7 +1132,7 @@ paths:
         Adds or updates tags on the specified user pool and removes
         tags listed in RemovedKeys.
         Accepts both camelCase and TitleCase JSON keys.
-      operationId: updateTags
+      operationId: cognitoUpdateTags
       parameters:
         - name: userPoolId
           in: path

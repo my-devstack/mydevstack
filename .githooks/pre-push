@@ -1,0 +1,17 @@
+#!/bin/sh
+# Opt-in pre-push hook: keep generated OpenAPI bundle fresh and lint-clean.
+# Installed by `make hooks`. Hook input on stdin is intentionally ignored.
+set -eu
+
+# Regenerate the bundle from its sources (deterministic).
+make openapi
+
+# A changed bundle means the committed one was stale (or left uncommitted).
+if ! git diff --quiet pkg/proxy/api/openapi.yaml; then
+  echo "pre-push: pkg/proxy/api/openapi.yaml is stale or has uncommitted changes." >&2
+  echo "pre-push: run 'make openapi', commit the updated bundle, then retry the push." >&2
+  exit 1
+fi
+
+# Errors fail the push; warnings (current baseline) do not.
+make openapi-lint

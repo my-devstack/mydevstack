@@ -55,9 +55,16 @@ These are logged as warnings by `TestCodegenReadinessWarnings` until the baselin
 ```bash
 make openapi        # bundles sources into pkg/proxy/api/openapi.yaml
 make spec-parity    # parity + allowlist + bundler completeness/determinism tests
+make openapi-lint   # Redocly lint of the bundle (errors fail, warnings do not)
 ```
 
 CI runs `make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml` — a stale bundle fails the build. Never edit `openapi.yaml` directly.
+
+## Linting the bundle
+
+`make openapi-lint` lints `pkg/proxy/api/openapi.yaml` with a pinned Redocly CLI (`@redocly/cli@2.93.0`, invoked via `npx --yes` so no global install is needed). It exits non-zero on **errors only**; warnings do not fail the build.
+
+The bundle currently reports a known baseline of ~199 warnings (mostly codegen-readiness gaps described above). These remain non-blocking until the baseline is cleaned up and promoted to errors. The pinned version keeps local and CI results reproducible; first run needs network access for `npx` to fetch the package.
 
 ## Allowlist policy
 
@@ -89,7 +96,19 @@ Rules enforced by `make spec-parity`:
 
 ## CI
 
-`.github/workflows/test.yml` runs a `spec-parity` job (checkout, Go 1.26, `go mod download` in `pkg/proxy`, `make spec-parity`, bundle determinism check) as a separate job in parallel with lint and unit tests — it has no `needs`. Only the `e2e` job lists `spec-parity` in its `needs`, so parity blocks E2E on drift.
+`.github/workflows/test.yml` runs a `spec-parity` job (checkout, Go 1.26, Node 24, `go mod download` in `pkg/proxy`, `make spec-parity`, bundle determinism check, `make openapi-lint`) as a separate job in parallel with lint and unit tests — it has no `needs`. The lint gate fails the job on any Redocly error; warnings stay non-blocking. Only the `e2e` job lists `spec-parity` in its `needs`, so parity and lint both block E2E on drift.
+
+## Optional pre-push hook
+
+`make hooks` installs the project Git hook by setting `core.hooksPath` to `.githooks` (opt-in — never installed automatically, so developer config is untouched until you run it). The `.githooks/pre-push` hook:
+
+1. Runs `make openapi` to regenerate the bundle.
+2. If regeneration changes `pkg/proxy/api/openapi.yaml`, fails with a message telling you to run `make openapi`, commit the updated bundle, and retry. It does **not** auto-commit.
+3. Runs `make openapi-lint`.
+
+It does not run the full test suite. To undo, unset the config: `git config --unset core.hooksPath`.
+
+**Bypass caveat:** `git push --no-verify` skips this hook (and all pre-push hooks). CI still runs the spec-parity and lint gates, so a bypassed drift is caught there — but do not rely on it; keep the bundle committed and clean locally.
 
 ## Roadmap
 
