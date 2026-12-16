@@ -8,17 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodbstreams"
 	dstypes "github.com/aws/aws-sdk-go-v2/service/dynamodbstreams/types"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerDynamoDBStreamsRoutes(r chi.Router) {
-	r.Route("/dynamodb-streams", func(r chi.Router) {
-		r.Get("/streams", h.listStreamsStreams)
-		r.Get("/streams/{streamArn}", h.describeStreamStreams)
-		r.Get("/streams/{streamArn}/shards/{shardId}/iterator", h.getShardIteratorStreams)
-		r.Get("/streams/{streamArn}/shards/{shardId}/records", h.getRecordsStreams)
-	})
-}
 
 func (h *ProxyHandler) listStreamsStreams(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
@@ -118,5 +108,3 @@ func parseTimestamp(v string) (time.Time, error) {
 	}
 	return time.Time{}, strconv.ErrSyntax
 }
-
-

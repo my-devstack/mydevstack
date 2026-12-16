@@ -7,37 +7,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/ecs/types"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerECSRoutes(r chi.Router) {
-	r.Route("/ecs", func(r chi.Router) {
-		// Clusters
-		r.Get("/clusters", h.ecsListClusters)
-		r.Post("/clusters", h.ecsCreateCluster)
-		r.Get("/clusters/{clusterName}", h.ecsDescribeClusters)
-		r.Delete("/clusters/{clusterName}", h.ecsDeleteCluster)
-
-		// Task Definitions
-		r.Get("/task-definitions", h.ecsListTaskDefinitions)
-		r.Post("/task-definitions", h.ecsRegisterTaskDefinition)
-		r.Get("/task-definitions/{taskDefinitionArn}", h.ecsDescribeTaskDefinition)
-		r.Delete("/task-definitions/{taskDefinitionArn}", h.ecsDeregisterTaskDefinition)
-		r.Get("/task-definition-families", h.ecsListTaskDefinitionFamilies)
-
-		// Tasks
-		r.Post("/tasks", h.ecsRunTask)
-		r.Get("/tasks", h.ecsListTasks)
-		r.Get("/tasks/{taskArn:*}", h.ecsDescribeTasks)
-		r.Post("/tasks/stop", h.ecsStopTask)
-
-		// Services
-		r.Get("/services", h.ecsListServices)
-		r.Post("/services", h.ecsCreateService)
-		r.Get("/services/{service}", h.ecsDescribeServices)
-		r.Delete("/services/{service}", h.ecsDeleteService)
-	})
-}
 
 // ---------------------------------------------------------------------------
 // Clusters

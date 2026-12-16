@@ -102,37 +102,6 @@ func writeData(w http.ResponseWriter, status int, contentType string, data []byt
 	}
 }
 
-// RegisterServiceRoutes registers all service routes to the provided router.
-func (h *ProxyHandler) RegisterServiceRoutes(r chi.Router) {
-	h.registerAPIGatewayRoutes(r)
-	h.registerCloudFormationRoutes(r)
-	h.registerCloudWatchRoutes(r)
-	h.registerCloudWatchLogsRoutes(r)
-	h.registerDynamoDBRoutes(r)
-	h.registerDynamoDBStreamsRoutes(r)
-	h.registerEC2Routes(r)
-	h.registerVpcRoutes(r)
-	h.registerIAMRoutes(r)
-	h.registerKinesisRoutes(r)
-	h.registerKMSRoutes(r)
-	h.registerLambdaRoutes(r)
-	h.registerMSKRoutes(r)
-	h.registerOpenSearchRoutes(r)
-	h.registerS3Routes(r)
-	h.registerSecretsManagerRoutes(r)
-	h.registerSESRoutes(r)
-	h.registerStepFunctionsRoutes(r)
-	h.registerSNSRoutes(r)
-	h.registerSQSRoutes(r)
-	h.registerSSMRoutes(r)
-	h.registerElastiCacheRoutes(r)
-	h.registerRDSRoutes(r)
-	h.registerCognitoRoutes(r)
-	h.registerECSRoutes(r)
-	h.registerECRRoutes(r)
-	h.registerCloudFrontRoutes(r)
-}
-
 // HealthCheck is a simple endpoint to check if the proxy and backend are healthy.
 func (h *ProxyHandler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	status := "unhealthy"
@@ -143,14 +112,14 @@ func (h *ProxyHandler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := map[string]interface{}{
-		"status":        status,
-		"proxy":         "aws-proxy",
-		"target":        h.Svc.Config().AWS.Endpoint,
-		"endpoint_url":  h.Svc.Config().AWS.Endpoint,
-		"region":        h.Svc.Region(),
-		"emulator":      h.Svc.Config().Emulator,
-		"github_repo":   h.VersionSvc.GetGitHubRepo(),
-		"latestVersion": "",
+		"status":         status,
+		"proxy":          "aws-proxy",
+		"target":         h.Svc.Config().AWS.Endpoint,
+		"endpoint_url":   h.Svc.Config().AWS.Endpoint,
+		"region":         h.Svc.Region(),
+		"emulator":       h.Svc.Config().Emulator,
+		"github_repo":    h.VersionSvc.GetGitHubRepo(),
+		"latestVersion":  "",
 		"read_only_mode": h.Svc.Config().ReadOnlyMode,
 	}
 

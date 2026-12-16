@@ -5,26 +5,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerStepFunctionsRoutes(r chi.Router) {
-	r.Route("/step-functions", func(r chi.Router) {
-		r.Get("/state-machines", h.listStateMachines)
-		r.Post("/state-machines", h.createStateMachine)
-		r.Get("/state-machines/{stateMachineArn}", h.describeStateMachine)
-		r.Put("/state-machines/{stateMachineArn}", h.updateStateMachine)
-		r.Delete("/state-machines/{stateMachineArn}", h.deleteStateMachine)
-
-		r.Post("/state-machines/{stateMachineArn}/executions", h.startExecution)
-		r.Get("/state-machines/{stateMachineArn}/executions", h.listExecutions)
-		r.Get("/executions/{executionArn}", h.describeExecution)
-		r.Get("/executions/{executionArn}/history", h.getExecutionHistory)
-		r.Post("/executions/{executionArn}/stop", h.stopExecution)
-
-
-	})
-}
 
 func (h *ProxyHandler) listStateMachines(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
@@ -192,9 +173,9 @@ func (h *ProxyHandler) describeExecution(w http.ResponseWriter, r *http.Request)
 func (h *ProxyHandler) getExecutionHistory(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {
-		MaxResults  int32  `json:"MaxResults"`
-		NextToken   string `json:"NextToken"`
-		ReverseOrder bool  `json:"ReverseOrder"`
+		MaxResults   int32  `json:"MaxResults"`
+		NextToken    string `json:"NextToken"`
+		ReverseOrder bool   `json:"ReverseOrder"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {
 		sendError(w, http.StatusBadRequest, "Invalid request body", err)
@@ -219,4 +200,3 @@ func (h *ProxyHandler) getExecutionHistory(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-

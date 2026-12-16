@@ -8,7 +8,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	"github.com/aws/smithy-go"
-	"github.com/go-chi/chi/v5"
 )
 
 // sesv2ErrorStatus maps SESv2 SDK errors to HTTP status codes.
@@ -41,34 +40,6 @@ func sesv2ErrorStatus(err error) int {
 func sendSESError(w http.ResponseWriter, message string, err error) {
 	status := sesv2ErrorStatus(err)
 	sendError(w, status, message, err)
-}
-
-func (h *ProxyHandler) registerSESRoutes(r chi.Router) {
-	r.Route("/sesv2", func(r chi.Router) {
-		r.Get("/email-identities", h.listEmailIdentities)
-		r.Post("/email-identities", h.createEmailIdentity)
-		r.Get("/email-identities/{emailIdentity}", h.getEmailIdentity)
-		r.Delete("/email-identities/{emailIdentity}", h.deleteEmailIdentity)
-
-		r.Post("/email/send", h.sendEmail)
-
-		r.Get("/suppressed-destinations", h.listSuppressedDestinations)
-		r.Get("/dedicated-ip-pools", h.listDedicatedIpPools)
-		r.Get("/dedicated-ip-pools/{poolName}", h.getDedicatedIpPool)
-		r.Get("/dedicated-ip-pools/{poolName}/warmup", h.getDedicatedIpWarmupAttributes)
-		r.Get("/custom-verification-email-templates", h.listCustomVerificationEmailTemplates)
-		r.Get("/custom-verification-email-templates/{templateName}", h.getCustomVerificationEmailTemplate)
-
-		// Email templates (standard)
-		r.Get("/email-templates", h.listEmailTemplates)
-		r.Post("/email-templates", h.createEmailTemplate)
-		r.Get("/email-templates/{templateName}", h.getEmailTemplate)
-		r.Put("/email-templates/{templateName}", h.updateEmailTemplate)
-		r.Delete("/email-templates/{templateName}", h.deleteEmailTemplate)
-
-		// Bulk email
-		r.Post("/email/bulk", h.sendBulkEmail)
-	})
 }
 
 func (h *ProxyHandler) listEmailIdentities(w http.ResponseWriter, r *http.Request) {

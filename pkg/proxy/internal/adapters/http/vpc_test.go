@@ -7,9 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/aws/smithy-go"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
-	"github.com/go-chi/chi/v5"
+	"github.com/aws/smithy-go"
 	mockports "github.com/my-devstack/mydevstack/pkg/proxy/mocks/ports"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -22,10 +21,12 @@ import (
 // mockUnsupportedError implements smithy.APIError for testing UnsupportedOperation handling.
 type mockUnsupportedError struct{}
 
-func (e *mockUnsupportedError) ErrorCode() string                    { return "UnsupportedOperation" }
-func (e *mockUnsupportedError) ErrorMessage() string                 { return "Operation is not supported" }
-func (e *mockUnsupportedError) ErrorFault() smithy.ErrorFault       { return 0 }
-func (e *mockUnsupportedError) Error() string                       { return "UnsupportedOperation: Operation is not supported" }
+func (e *mockUnsupportedError) ErrorCode() string             { return "UnsupportedOperation" }
+func (e *mockUnsupportedError) ErrorMessage() string          { return "Operation is not supported" }
+func (e *mockUnsupportedError) ErrorFault() smithy.ErrorFault { return 0 }
+func (e *mockUnsupportedError) Error() string {
+	return "UnsupportedOperation: Operation is not supported"
+}
 
 func setupVpcTest(t *testing.T) (*mockports.ProxyService, *mockports.VpcPort, *ProxyHandler) {
 	svc := createMockSvc(t, nil)
@@ -37,9 +38,7 @@ func setupVpcTest(t *testing.T) (*mockports.ProxyService, *mockports.VpcPort, *P
 }
 
 func performVpcRequest(handler *ProxyHandler, method, path string, body []byte) *httptest.ResponseRecorder {
-	r := chi.NewRouter()
-	handler.registerVpcRoutes(r)
-	return performRequest(r, method, path, body)
+	return performRequest(newGeneratedRouter(handler), method, path, body)
 }
 
 // ---------------------------------------------------------------------------

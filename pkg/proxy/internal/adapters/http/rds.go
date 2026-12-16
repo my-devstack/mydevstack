@@ -9,8 +9,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/go-chi/chi/v5"
 )
 
 // rdsOperation performs a raw HTTP form-encoded RDS operation.
@@ -58,32 +56,6 @@ func (h *ProxyHandler) rdsOperation(w http.ResponseWriter, r *http.Request, oper
 	}
 
 	writeJSON(w, resp.StatusCode, result)
-}
-
-func (h *ProxyHandler) registerRDSRoutes(r chi.Router) {
-	r.Route("/rds", func(r chi.Router) {
-		r.Get("/db-instances", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "DescribeDBInstances")
-		})
-		r.Post("/db-instances", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "CreateDBInstance")
-		})
-		r.Delete("/db-instances/{id}", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "DeleteDBInstance")
-		})
-		r.Put("/db-instances/{id}", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "ModifyDBInstance")
-		})
-		r.Post("/db-instances/{id}/reboot", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "RebootDBInstance")
-		})
-		r.Get("/engine-versions", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "DescribeDBEngineVersions")
-		})
-		r.Get("/db-subnet-groups", func(w http.ResponseWriter, r *http.Request) {
-			h.rdsOperation(w, r, "DescribeDBSubnetGroups")
-		})
-	})
 }
 
 func makeFormEncodedRequest(endpoint, formData string) (*http.Response, error) {

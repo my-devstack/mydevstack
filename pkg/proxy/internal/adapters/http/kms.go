@@ -8,25 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerKMSRoutes(r chi.Router) {
-	r.Route("/kms", func(r chi.Router) {
-		r.Get("/keys", h.listKeys)
-		r.Post("/keys", h.createKey)
-		r.Get("/keys/{keyId}", h.describeKey)
-		r.Get("/keys/{keyId}/policy", h.getKeyPolicy)
-		r.Post("/keys/{keyId}/enable", h.enableKey)
-		r.Post("/keys/{keyId}/disable", h.disableKey)
-		r.Post("/keys/{keyId}/schedule-deletion", h.scheduleKeyDeletion)
-
-		r.Delete("/aliases/{aliasName}", h.deleteAlias)
-
-		r.Post("/encrypt", h.encrypt)
-		r.Post("/decrypt", h.decrypt)
-		r.Post("/generate-data-key", h.generateDataKey)
-		r.Post("/generate-random", h.generateRandom)
-	})
-}
-
 func (h *ProxyHandler) listKeys(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &kms.ListKeysInput{}
@@ -203,4 +184,3 @@ func (h *ProxyHandler) generateRandom(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-

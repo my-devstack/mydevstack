@@ -57,16 +57,18 @@ func createTestVersionService(t TWithCleanup) *mockports.VersionServicePort {
 	return m
 }
 
-// setupTestRouter creates a chi router with the health-check and
-// service-router routes registered.
-func setupTestRouter(handler *ProxyHandler) http.Handler {
+// newGeneratedRouter mounts the generated OpenAPI route table on a fresh chi
+// router, matching the production routing seam.
+func newGeneratedRouter(handler *ProxyHandler) http.Handler {
 	r := chi.NewRouter()
-	r.Get("/health", handler.HealthCheck)
-	r.Post("/region", handler.SetRegion)
-	handler.RegisterServiceRoutes(r)
+	handler.RegisterGeneratedRoutes(r)
 	return r
 }
 
+// setupTestRouter creates a chi router with the generated route table mounted.
+func setupTestRouter(handler *ProxyHandler) http.Handler {
+	return newGeneratedRouter(handler)
+}
 
 // performRequest executes an HTTP request against the provided router and
 // returns the response recorder.

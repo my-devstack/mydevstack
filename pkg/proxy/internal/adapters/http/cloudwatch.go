@@ -10,23 +10,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerCloudWatchRoutes(r chi.Router) {
-	r.Route("/cloudwatch", func(r chi.Router) {
-		r.Get("/alarms", h.describeAlarms)
-		r.Post("/alarms", h.putMetricAlarm)
-		r.Delete("/alarms/{alarmName}", h.deleteAlarms)
-		r.Get("/alarms/{alarmName}/history", h.describeAlarmHistory)
-		r.Put("/alarms/{alarmName}", h.setAlarmState)
-
-		r.Post("/metrics", h.putMetricData)
-		r.Get("/metrics", h.listMetrics)
-		r.Get("/metrics/statistics", h.getMetricStatistics)
-		r.Get("/metrics/data", h.getMetricData)
-		// POST fallback for GetMetricData when the encoded query exceeds URL limits.
-		r.Post("/metrics/data", h.getMetricData)
-	})
-}
-
 func (h *ProxyHandler) describeAlarms(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &cloudwatch.DescribeAlarmsInput{}

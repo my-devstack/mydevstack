@@ -10,21 +10,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerSQSRoutes(r chi.Router) {
-	r.Route("/sqs", func(r chi.Router) {
-		r.Get("/queues", h.listQueues)
-		r.Post("/queues", h.createQueue)
-		r.Get("/queues/{queueName}", h.getQueueUrl)
-		r.Get("/queues/{queueName}/attributes", h.getQueueAttributes)
-		r.Put("/queues/{queueName}/attributes", h.setQueueAttributes)
-		r.Delete("/queues/{queueName}", h.deleteQueue)
-		r.Post("/queues/{queueName}/messages", h.sendMessage)
-		r.Get("/queues/{queueName}/messages", h.receiveMessage)
-		r.Delete("/queues/{queueName}/messages/{receiptHandle}", h.deleteMessage)
-		r.Post("/queues/{queueName}/purge", h.purgeQueue)
-	})
-}
-
 func (h *ProxyHandler) listQueues(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &sqs.ListQueuesInput{}

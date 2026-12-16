@@ -8,17 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerCloudFormationRoutes(r chi.Router) {
-	r.Route("/cloudformation", func(r chi.Router) {
-		r.Post("/stacks", h.createStack)
-		r.Get("/stacks", h.listStacks)
-		r.Get("/stacks/{stackName}", h.describeStacks)
-		r.Delete("/stacks/{stackName}", h.deleteStack)
-		r.Get("/stacks/{stackName}/template", h.getTemplate)
-		r.Get("/stacks/{stackName}/resources", h.listStackResources)
-	})
-}
-
 func (h *ProxyHandler) listStacks(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &cloudformation.ListStacksInput{}
@@ -99,5 +88,3 @@ func (h *ProxyHandler) listStackResources(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-
-

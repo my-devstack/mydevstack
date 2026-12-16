@@ -15,30 +15,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerDynamoDBRoutes(r chi.Router) {
-	r.Route("/dynamodb", func(r chi.Router) {
-		r.Post("/tables", h.createTable)
-		r.Get("/tables", h.listTables)
-		r.Get("/tables/{tableName}", h.describeTable)
-		r.Put("/tables/{tableName}", h.updateTable)
-		r.Delete("/tables/{tableName}", h.deleteTable)
-
-		r.Post("/tables/{tableName}/items", h.putItem)
-		r.Get("/tables/{tableName}/items/{key}", h.getItem)
-		r.Delete("/tables/{tableName}/items/{key}", h.deleteItem)
-		r.Delete("/tables/{tableName}/items", h.deleteItem)
-		r.Put("/tables/{tableName}/items/{key}", h.updateItem)
-		r.Post("/tables/{tableName}/query", h.query)
-		r.Post("/tables/{tableName}/scan", h.scan)
-
-		r.Post("/batch-write-item", h.batchWriteItem)
-		r.Post("/batch-get-item", h.batchGetItem)
-
-		r.Get("/tables/{tableName}/ttl", h.describeTimeToLive)
-		r.Put("/tables/{tableName}/ttl", h.updateTimeToLive)
-	})
-}
-
 func (h *ProxyHandler) listTables(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &dynamodb.ListTablesInput{}

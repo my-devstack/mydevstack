@@ -9,45 +9,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerIAMRoutes(r chi.Router) {
-	r.Route("/iam", func(r chi.Router) {
-		r.Get("/users", h.listUsers)
-		r.Post("/users", h.createUser)
-		r.Get("/users/{userName}", h.getUser)
-		r.Delete("/users/{userName}", h.deleteUser)
-
-		r.Post("/access-keys", h.createAccessKey)
-		r.Get("/access-keys", h.listAccessKeys)
-		r.Delete("/access-keys/{accessKeyId}", h.deleteAccessKey)
-		r.Put("/access-keys/{accessKeyId}", h.updateAccessKeyStatus)
-
-		r.Get("/roles", h.listRoles)
-		r.Post("/roles", h.createRole)
-		r.Get("/roles/{roleName}", h.getRole)
-		r.Delete("/roles/{roleName}", h.deleteRole)
-
-		r.Post("/roles/{roleName}/policies", h.attachRolePolicy)
-		r.Post("/roles/{roleName}/detach-policy", h.detachRolePolicy)
-		r.Get("/roles/{roleName}/policies", h.listAttachedRolePolicies)
-		r.Get("/roles/{roleName}/policies/{policyName}", h.getRolePolicy)
-		r.Get("/roles/{roleName}/inline-policies", h.listRolePolicies)
-
-		r.Get("/policies", h.policiesGETDispatcher)
-		r.Post("/policies", h.createPolicy)
-		r.Post("/policies/delete", h.deletePolicy)
-
-		r.Post("/groups", h.createGroup)
-		r.Get("/groups", h.listGroups)
-		r.Get("/groups/{groupName}", h.getGroup)
-		r.Delete("/groups/{groupName}", h.deleteGroup)
-		r.Post("/groups/{groupName}/users", h.addUserToGroup)
-		r.Delete("/groups/{groupName}/users/{userName}", h.removeUserFromGroup)
-		r.Get("/groups/{groupName}/users", h.listUsersForGroup)
-		r.Get("/users/{userName}/groups", h.listGroupsForUser)
-		r.Get("/users/{userName}/policies", h.listUserPolicies)
-	})
-}
-
 func (h *ProxyHandler) createUser(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &iam.CreateUserInput{}

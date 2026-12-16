@@ -3,3 +3,4 @@ linters:
   exclusions:
     paths:
       - mocks
+      - internal/api/v1
