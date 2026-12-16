@@ -7,47 +7,26 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudfront"
 	cftypes "github.com/aws/aws-sdk-go-v2/service/cloudfront/types"
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
 
-func (h *ProxyHandler) registerCloudFrontRoutes(r chi.Router) {
-	r.Route("/cloudfront", func(r chi.Router) {
-		// Distributions
-		r.Get("/distributions", h.cloudfrontListDistributions)
-		r.Post("/distributions", h.cloudfrontCreateDistribution)
-		r.Get("/distributions/{id}", h.cloudfrontGetDistribution)
-		r.Put("/distributions/{id}", h.cloudfrontUpdateDistribution)
-		r.Delete("/distributions/{id}", h.cloudfrontDeleteDistribution)
-
-		// Invalidations
-		r.Get("/distributions/{id}/invalidations", h.cloudfrontListInvalidations)
-		r.Post("/distributions/{id}/invalidate", h.cloudfrontCreateInvalidation)
-
-		// Origin Access Controls
-		r.Get("/origin-access-controls", h.cloudfrontListOriginAccessControls)
-		r.Post("/origin-access-controls", h.cloudfrontCreateOriginAccessControl)
-		r.Delete("/origin-access-controls/{id}", h.cloudfrontDeleteOriginAccessControl)
-	})
-}
-
 // DTO for simplified distribution create/update
 type cloudfrontDistributionDTO struct {
-	Comment             string                           `json:"Comment"`
-	Enabled             *bool                            `json:"Enabled"`
-	DefaultRootObject   string                           `json:"DefaultRootObject"`
-	Origins             []cloudfrontOriginDTO            `json:"Origins"`
+	Comment              string                             `json:"Comment"`
+	Enabled              *bool                              `json:"Enabled"`
+	DefaultRootObject    string                             `json:"DefaultRootObject"`
+	Origins              []cloudfrontOriginDTO              `json:"Origins"`
 	DefaultCacheBehavior *cloudfrontDefaultCacheBehaviorDTO `json:"DefaultCacheBehavior"`
-	PriceClass          string                           `json:"PriceClass"`
-	Aliases             []string                         `json:"Aliases"`
+	PriceClass           string                             `json:"PriceClass"`
+	Aliases              []string                           `json:"Aliases"`
 }
 
 type cloudfrontOriginDTO struct {
-	Id                    string                          `json:"Id"`
-	DomainName            string                          `json:"DomainName"`
-	OriginPath            string                          `json:"OriginPath"`
-	OriginAccessControlId string                          `json:"OriginAccessControlId"`
-	S3OriginConfig        *cloudfrontS3OriginConfigDTO    `json:"S3OriginConfig"`
+	Id                    string                           `json:"Id"`
+	DomainName            string                           `json:"DomainName"`
+	OriginPath            string                           `json:"OriginPath"`
+	OriginAccessControlId string                           `json:"OriginAccessControlId"`
+	S3OriginConfig        *cloudfrontS3OriginConfigDTO     `json:"S3OriginConfig"`
 	CustomOriginConfig    *cloudfrontCustomOriginConfigDTO `json:"CustomOriginConfig"`
 }
 
@@ -179,8 +158,8 @@ func (h *ProxyHandler) cloudfrontUpdateDistribution(w http.ResponseWriter, r *ht
 	}
 
 	result, err := h.Svc.CloudFront().UpdateDistribution(h.ctx, &cloudfront.UpdateDistributionInput{
-		Id:              aws.String(id),
-		IfMatch:         current.ETag,
+		Id:                 aws.String(id),
+		IfMatch:            current.ETag,
 		DistributionConfig: config,
 	})
 	if err != nil {
@@ -212,8 +191,8 @@ func (h *ProxyHandler) cloudfrontDeleteDistribution(w http.ResponseWriter, r *ht
 	if config.Enabled != nil && *config.Enabled {
 		config.Enabled = aws.Bool(false)
 		_, err := h.Svc.CloudFront().UpdateDistribution(h.ctx, &cloudfront.UpdateDistributionInput{
-			Id:              aws.String(id),
-			IfMatch:         current.ETag,
+			Id:                 aws.String(id),
+			IfMatch:            current.ETag,
 			DistributionConfig: config,
 		})
 		if err != nil {

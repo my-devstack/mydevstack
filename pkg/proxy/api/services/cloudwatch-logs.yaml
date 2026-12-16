@@ -527,11 +527,6 @@ components:
     # ============================================================
     # DeleteLogGroup
     # ============================================================
-    DeleteLogGroupInput:
-      type: object
-      properties:
-        LogGroupName:
-          type: string
 
     DeleteLogGroupOutput:
       type: object

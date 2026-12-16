@@ -303,16 +303,6 @@ components:
     # ============================================================
     # DescribeStream
     # ============================================================
-    DescribeStreamInput:
-      type: object
-      properties:
-        StreamArn:
-          type: string
-        Limit:
-          type: integer
-          format: int32
-        ExclusiveStartShardId:
-          type: string
 
     DescribeStreamOutput:
       type: object

@@ -146,6 +146,9 @@ jobs:
       - name: Check bundle is up to date
         run: make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml
 
+      - name: Check generated API package is up to date
+        run: make gen-api-check
+
       - name: Lint OpenAPI spec
         run: make openapi-lint
 

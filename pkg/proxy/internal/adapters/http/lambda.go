@@ -9,24 +9,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerLambdaRoutes(r chi.Router) {
-	r.Route("/lambda", func(r chi.Router) {
-		r.Get("/functions", h.listFunctions)
-		r.Post("/functions", h.createFunction)
-		r.Get("/functions/{functionName}", h.getFunction)
-		r.Put("/functions/{functionName}", h.updateFunctionConfiguration)
-		r.Put("/functions/{functionName}/code", h.updateFunctionCode)
-		r.Delete("/functions/{functionName}", h.deleteFunction)
-		r.Post("/functions/{functionName}/invocations", h.invokeFunction)
-		r.Get("/functions/{functionName}/configuration", h.getFunctionConfiguration)
-
-		r.Get("/event-source-mappings", h.listEventSourceMappings)
-		r.Post("/event-source-mappings", h.createEventSourceMapping)
-		r.Get("/event-source-mappings/{uuid}", h.getEventSourceMapping)
-		r.Delete("/event-source-mappings/{uuid}", h.deleteEventSourceMapping)
-	})
-}
-
 func (h *ProxyHandler) listFunctions(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &lambda.ListFunctionsInput{}

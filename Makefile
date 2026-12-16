@@ -6,7 +6,10 @@ ifneq ("$(wildcard $(FILE))","")
 	export $(shell grep -v '^$(HASH)' $(FILE) | sed 's/=.*//')
 endif
 
-.PHONY: help run-proxy run-ui build dist lint lint-proxy lint-ui test clean unit unit-coverage test-e2e openapi openapi-bundle openapi-lint hooks spec-parity compose-up compose-up-floci compose-up-ministack compose-down
+.PHONY: help run-proxy run-ui build dist lint lint-proxy lint-ui test clean unit unit-coverage test-e2e openapi openapi-bundle openapi-lint gen-api gen-api-check hooks spec-parity compose-up compose-up-floci compose-up-ministack compose-down
+
+# Pinned oapi-codegen version (never use @latest).
+OAPI_CODEGEN_VERSION := v2.7.1
 
 .DEFAULT_GOAL := help
 
@@ -24,6 +27,8 @@ help:
 	@echo "  make test-e2e  - Run E2E tests on UI"
 	@echo "  make mockery - Generate mocks for proxy"
 	@echo "  make openapi-lint - Lint bundled OpenAPI spec (errors fail, warnings do not)"
+	@echo "  make gen-api - Regenerate pkg/proxy/internal/api/v1 from pkg/proxy/api/openapi.yaml (pinned oapi-codegen $(OAPI_CODEGEN_VERSION))"
+	@echo "  make gen-api-check - Regenerate generated API package and fail if stale"
 	@echo "  make hooks   - Install opt-in Git hooks (.githooks/pre-push)"
 
 run-proxy:
@@ -72,7 +77,7 @@ test-e2e:
 
 unit:
 	go mod tidy
-	go test $(shell go list ./pkg/proxy/internal/... | grep -v /mocks) -race -coverprofile .testCoverage.txt -v 2>&1
+	go test $(shell go list ./pkg/proxy/internal/... | grep -v /mocks | grep -v /api/v1) -race -coverprofile .testCoverage.txt -v 2>&1
 
 unit-coverage: unit ## Runs unit tests and generates a html coverage report
 	go tool cover -html=.testCoverage.txt -o unit.html
@@ -83,7 +88,22 @@ openapi-bundle: ## Bundle multi-file OpenAPI spec into single self-contained YAM
 openapi: openapi-bundle ## Alias for openapi-bundle
 
 openapi-lint: ## Lint bundled OpenAPI spec with pinned Redocly CLI (errors fail; warnings do not)
-	npx --yes @redocly/cli@2.93.0 lint pkg/proxy/api/openapi.yaml --max-problems=5000
+	npx --yes @redocly/cli@2.93.0 lint pkg/proxy/api/openapi.yaml --config redocly.yaml --max-problems=5000
+
+gen-api: ## Regenerate Go API package from bundled OpenAPI spec (pinned oapi-codegen)
+	@tmp=$$(mktemp); \
+	trap 'rm -f "$$tmp"' 0 1 2 3 15; \
+	go run ./scripts/openapi-codegen-postprocess prepare pkg/proxy/api/openapi.yaml "$$tmp" && \
+	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) -config pkg/proxy/api/oapi-codegen.yaml "$$tmp" && \
+	go run ./scripts/openapi-codegen-postprocess rewrite pkg/proxy/internal/api/v1/v1.go
+
+gen-api-check: ## Fail if committed generated API package is stale
+	@$(MAKE) --no-print-directory gen-api
+	@test -z "$$(git status --porcelain -- pkg/proxy/internal/api/v1)" || { \
+		echo "pkg/proxy/internal/api/v1 is stale; run 'make gen-api' and commit the result" >&2; \
+		git status --porcelain -- pkg/proxy/internal/api/v1 >&2; \
+		exit 1; \
+	}
 
 hooks: ## Install opt-in Git hooks (core.hooksPath=.githooks)
 	git config core.hooksPath .githooks

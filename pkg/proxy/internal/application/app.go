@@ -133,9 +133,8 @@ func BuildRouter(cfg *configloader.Config, handler *httphandlers.ProxyHandler) c
 	// Apply read-only middleware after CORS
 	r.Use(readOnlyMiddleware(cfg))
 
-	r.Get("/health", handler.HealthCheck)
-	r.Post("/proxy/region", handler.SetRegion)
-
-	handler.RegisterServiceRoutes(r)
+	// Route table comes from the generated OpenAPI chi server (single source
+	// of truth, including /health and /proxy/region).
+	handler.RegisterGeneratedRoutes(r)
 	return r
 }

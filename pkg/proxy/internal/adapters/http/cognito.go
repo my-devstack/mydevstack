@@ -23,58 +23,6 @@ func (h *ProxyHandler) cognitoUserPoolARN(userPoolID string) string {
 	return fmt.Sprintf("arn:aws:cognito-idp:%s:%s:userpool/%s", h.Svc.Region(), cognitoUserPoolAccountID, userPoolID)
 }
 
-func (h *ProxyHandler) registerCognitoRoutes(r chi.Router) {
-	r.Route("/cognito", func(r chi.Router) {
-		r.Get("/user-pools", h.listUserPools)
-		r.Post("/user-pools", h.createUserPool)
-		r.Get("/user-pools/{userPoolId}", h.describeUserPool)
-		r.Delete("/user-pools/{userPoolId}", h.deleteUserPool)
-		r.Put("/user-pools/{userPoolId}", h.updateUserPool)
-
-		r.Get("/user-pools/{userPoolId}/users", h.cognitoListUsers)
-		r.Post("/user-pools/{userPoolId}/users", h.adminCreateUser)
-		r.Get("/user-pools/{userPoolId}/users/{username}", h.adminGetUser)
-		r.Put("/user-pools/{userPoolId}/users/{username}", h.adminUpdateUserAttributes)
-		r.Delete("/user-pools/{userPoolId}/users/{username}", h.adminDeleteUser)
-
-		r.Get("/user-pools/{userPoolId}/groups", h.cognitoListGroups)
-		r.Post("/user-pools/{userPoolId}/groups", h.cognitoCreateGroup)
-		r.Get("/user-pools/{userPoolId}/groups/{groupName}", h.cognitoGetGroup)
-		r.Put("/user-pools/{userPoolId}/groups/{groupName}", h.cognitoUpdateGroup)
-		r.Delete("/user-pools/{userPoolId}/groups/{groupName}", h.cognitoDeleteGroup)
-
-		r.Get("/user-pools/{userPoolId}/clients", h.listUserPoolClients)
-		r.Post("/user-pools/{userPoolId}/clients", h.createUserPoolClient)
-		r.Get("/user-pools/{userPoolId}/clients/{clientId}", h.describeUserPoolClient)
-		r.Put("/user-pools/{userPoolId}/clients/{clientId}", h.updateUserPoolClient)
-		r.Delete("/user-pools/{userPoolId}/clients/{clientId}", h.deleteUserPoolClient)
-
-		// Group membership
-		r.Put("/user-pools/{userPoolId}/users/{username}/groups", h.adminAddUserToGroup)
-		r.Delete("/user-pools/{userPoolId}/users/{username}/groups/{groupName}", h.adminRemoveUserFromGroup)
-		r.Get("/user-pools/{userPoolId}/users/{username}/groups", h.adminListGroupsForUser)
-		r.Get("/user-pools/{userPoolId}/groups/{groupName}/users", h.listUsersInGroup)
-
-		// Reset password
-		r.Put("/user-pools/{userPoolId}/users/{username}/password", h.adminSetUserPassword)
-
-		// Resource servers
-		r.Get("/user-pools/{userPoolId}/resource-servers", h.listResourceServers)
-		r.Post("/user-pools/{userPoolId}/resource-servers", h.createResourceServer)
-		r.Get("/user-pools/{userPoolId}/resource-servers/{identifier}", h.describeResourceServer)
-		r.Delete("/user-pools/{userPoolId}/resource-servers/{identifier}", h.deleteResourceServer)
-
-		// Tags
-		r.Get("/user-pools/{userPoolId}/tags", h.cognitoListTagsForResource)
-		r.Put("/user-pools/{userPoolId}/tags", h.updateTags)
-
-		// Authentication
-		r.Post("/initiate-auth", h.initiateAuth)
-		r.Post("/admin-initiate-auth", h.adminInitiateAuth)
-		r.Post("/respond-to-auth-challenge", h.respondToAuthChallenge)
-	})
-}
-
 func (h *ProxyHandler) listUserPools(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {

@@ -16,40 +16,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerS3Routes(r chi.Router) {
-	r.Route("/s3", func(r chi.Router) {
-		r.Get("/buckets", h.listBuckets)
-		r.Post("/buckets", h.createBucket)
-		r.Delete("/buckets/{bucket}", h.deleteBucket)
-		r.Head("/buckets/{bucket}", h.headBucket)
-
-		r.Get("/buckets/{bucket}/objects", h.listObjectsV2)
-		r.Get("/buckets/{bucket}/objects/{key}", h.getObject)
-		r.Post("/buckets/{bucket}/objects", h.putObject)
-		r.Delete("/buckets/{bucket}/objects/{key}", h.deleteObject)
-		r.Head("/buckets/{bucket}/objects/{key}", h.headObject)
-
-		r.Post("/buckets/{bucket}/presign-get", h.presignGetObject)
-		r.Post("/buckets/{bucket}/presign-put", h.presignPutObject)
-
-		r.Get("/buckets/{bucket}/versioning", h.getBucketVersioning)
-		r.Put("/buckets/{bucket}/versioning", h.putBucketVersioning)
-		r.Get("/buckets/{bucket}/encryption", h.getBucketEncryption)
-		r.Put("/buckets/{bucket}/encryption", h.putBucketEncryption)
-		r.Get("/buckets/{bucket}/tagging", h.getBucketTagging)
-		r.Put("/buckets/{bucket}/tagging", h.putBucketTagging)
-		r.Get("/buckets/{bucket}/policy", h.getBucketPolicy)
-		r.Put("/buckets/{bucket}/policy", h.putBucketPolicy)
-		r.Get("/buckets/{bucket}/public-access-block", h.getPublicAccessBlock)
-		r.Put("/buckets/{bucket}/public-access-block", h.putPublicAccessBlock)
-		r.Get("/buckets/{bucket}/notification", h.getBucketNotificationConfiguration)
-		r.Put("/buckets/{bucket}/notification", h.putBucketNotificationConfiguration)
-		r.Get("/buckets/{bucket}/lifecycle", h.getBucketLifecycleConfiguration)
-		r.Put("/buckets/{bucket}/lifecycle", h.putBucketLifecycleConfiguration)
-		r.Delete("/buckets/{bucket}/lifecycle", h.deleteBucketLifecycleConfiguration)
-	})
-}
-
 func (h *ProxyHandler) listBuckets(w http.ResponseWriter, r *http.Request) {
 	result, err := h.Svc.S3().ListBuckets(h.ctx)
 	if err != nil {
@@ -214,8 +180,8 @@ func (h *ProxyHandler) putObject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	input := &s3.PutObjectInput{
-		Bucket: aws.String(chi.URLParam(r, "bucket")),
-		Key:    inputJSON.Key,
+		Bucket:      aws.String(chi.URLParam(r, "bucket")),
+		Key:         inputJSON.Key,
 		ContentType: inputJSON.ContentType,
 	}
 

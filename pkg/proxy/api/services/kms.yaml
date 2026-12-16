@@ -560,15 +560,6 @@ components:
     # ============================================================
     # DescribeKey
     # ============================================================
-    DescribeKeyInput:
-      type: object
-      properties:
-        KeyId:
-          type: string
-        GrantTokens:
-          type: array
-          items:
-            type: string
 
     DescribeKeyOutput:
       type: object
@@ -579,14 +570,6 @@ components:
     # ============================================================
     # GetKeyPolicy
     # ============================================================
-    GetKeyPolicyInput:
-      type: object
-      properties:
-        KeyId:
-          type: string
-        PolicyName:
-          type: string
-          default: "default"
 
     GetKeyPolicyOutput:
       type: object
@@ -626,11 +609,6 @@ components:
     # ============================================================
     # DeleteAlias
     # ============================================================
-    DeleteAliasInput:
-      type: object
-      properties:
-        AliasName:
-          type: string
 
     DeleteAliasOutput:
       type: object

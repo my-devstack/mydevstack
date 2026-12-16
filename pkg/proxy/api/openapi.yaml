@@ -994,17 +994,6 @@ components:
         - PROVISIONED
         - PAY_PER_REQUEST
       type: string
-    Body:
-      properties:
-        Html:
-          allOf:
-            - $ref: '#/components/schemas/Content'
-          description: HTML body
-        Text:
-          allOf:
-            - $ref: '#/components/schemas/Content'
-          description: Plain text body
-      type: object
     BrokerNodeGroupInfo:
       properties:
         BrokerAZDistribution:
@@ -1305,17 +1294,6 @@ components:
         WriteCapacityUnits:
           format: double
           type: number
-      type: object
-    Content:
-      properties:
-        Charset:
-          description: Character set (e.g., UTF-8)
-          type: string
-        Data:
-          description: The content data (plain text or HTML)
-          type: string
-      required:
-        - Data
       type: object
     CorsConfiguration:
       description: Represents a CORS configuration
@@ -2856,11 +2834,6 @@ components:
     DeleteAlarmsOutput:
       properties: {}
       type: object
-    DeleteAliasInput:
-      properties:
-        AliasName:
-          type: string
-      type: object
     DeleteAliasOutput:
       properties: {}
       type: object
@@ -2953,11 +2926,6 @@ components:
             - UPDATED_NEW
           type: string
       type: object
-    DeleteLogGroupInput:
-      properties:
-        LogGroupName:
-          type: string
-      type: object
     DeleteLogGroupOutput:
       properties: {}
       type: object
@@ -2970,11 +2938,6 @@ components:
     DeleteOriginAccessControlOutput:
       properties:
         message:
-          type: string
-      type: object
-    DeleteParameterInput:
-      properties:
-        Name:
           type: string
       type: object
     DeleteParameterOutput:
@@ -3049,20 +3012,8 @@ components:
     DeleteStageOutputV1:
       properties: {}
       type: object
-    DeleteStateMachineInput:
-      properties:
-        StateMachineArn:
-          type: string
-      type: object
     DeleteStateMachineOutput:
       properties: {}
-      type: object
-    DeleteStreamInput:
-      properties:
-        EnforceConsumerDeletion:
-          type: boolean
-        StreamName:
-          type: string
       type: object
     DeleteStreamOutput:
       properties: {}
@@ -3230,11 +3181,6 @@ components:
             - $ref: '#/components/schemas/DomainStatus'
           description: Domain status
       type: object
-    DescribeExecutionInput:
-      properties:
-        ExecutionArn:
-          type: string
-      type: object
     DescribeExecutionOutput:
       properties:
         ExecutionArn:
@@ -3300,15 +3246,6 @@ components:
             $ref: '#/components/schemas/ImageDetail'
           type: array
         NextToken:
-          type: string
-      type: object
-    DescribeKeyInput:
-      properties:
-        GrantTokens:
-          items:
-            type: string
-          type: array
-        KeyId:
           type: string
       type: object
     DescribeKeyOutput:
@@ -3448,11 +3385,6 @@ components:
         ResourceServer:
           $ref: '#/components/schemas/ResourceServerType'
       type: object
-    DescribeSecretInput:
-      properties:
-        SecretId:
-          type: string
-      type: object
     DescribeSecretOutput:
       properties:
         ARN:
@@ -3518,11 +3450,6 @@ components:
             $ref: '#/components/schemas/Stack'
           type: array
       type: object
-    DescribeStateMachineInput:
-      properties:
-        StateMachineArn:
-          type: string
-      type: object
     DescribeStateMachineOutput:
       properties:
         CreationDate:
@@ -3579,25 +3506,10 @@ components:
             - EXPRESS
           type: string
       type: object
-    DescribeStreamInput:
-      properties:
-        ExclusiveStartShardId:
-          type: string
-        Limit:
-          format: int32
-          type: integer
-        StreamArn:
-          type: string
-      type: object
     DescribeStreamOutput:
       properties:
         StreamDescription:
           $ref: '#/components/schemas/StreamDescription'
-      type: object
-    DescribeStreamSummaryInput:
-      properties:
-        StreamName:
-          type: string
       type: object
     DescribeStreamSummaryOutput:
       properties:
@@ -4552,9 +4464,6 @@ components:
           description: Plain text content of the template
           type: string
       type: object
-    EmptySuccessResponse:
-      description: Response with no meaningful body content
-      type: object
     EnableEnhancedMonitoringInput:
       properties:
         ShardLevelMetrics:
@@ -4681,46 +4590,6 @@ components:
           type: string
       required:
         - error
-      type: object
-    ExecutionDescription:
-      properties:
-        ExecutionArn:
-          type: string
-        Input:
-          description: Execution input (JSON string)
-          type: string
-        InputDetails:
-          properties:
-            Included:
-              type: boolean
-          type: object
-        Name:
-          type: string
-        Output:
-          description: Execution output (JSON string)
-          type: string
-        OutputDetails:
-          properties:
-            Included:
-              type: boolean
-          type: object
-        StartDate:
-          type: number
-        StateMachineArn:
-          type: string
-        Status:
-          enum:
-            - RUNNING
-            - SUCCEEDED
-            - FAILED
-            - TIMED_OUT
-            - ABORTED
-            - PENDING_REDIRECT
-          type: string
-        StopDate:
-          type: number
-        TraceHeader:
-          type: string
       type: object
     ExecutionListItem:
       properties:
@@ -5070,14 +4939,6 @@ components:
         ProjectionExpression:
           type: string
       type: object
-    GetKeyPolicyInput:
-      properties:
-        KeyId:
-          type: string
-        PolicyName:
-          default: default
-          type: string
-      type: object
     GetKeyPolicyOutput:
       properties:
         Policy:
@@ -5199,13 +5060,6 @@ components:
           items:
             $ref: '#/components/schemas/ParameterHistory'
           type: array
-      type: object
-    GetParameterInput:
-      properties:
-        Name:
-          type: string
-        WithDecryption:
-          type: boolean
       type: object
     GetParameterOutput:
       properties:
@@ -5412,15 +5266,6 @@ components:
           type: array
         NextToken:
           description: The next token for paginated results
-          type: string
-      type: object
-    GetSecretValueInput:
-      properties:
-        SecretId:
-          type: string
-        VersionId:
-          type: string
-        VersionStage:
           type: string
       type: object
     GetSecretValueOutput:
@@ -5850,16 +5695,6 @@ components:
           type: string
         Path:
           type: string
-      type: object
-    IAMGroupUsersResponse:
-      properties:
-        IsTruncated:
-          type: boolean
-        Marker:
-          type: string
-        Users:
-          items: {}
-          type: array
       type: object
     IAMPolicy:
       properties:
@@ -6938,17 +6773,6 @@ components:
         UUID:
           type: string
       type: object
-    LambdaFunction:
-      properties:
-        Code:
-          $ref: '#/components/schemas/LambdaFunctionCodeLocation'
-        Configuration:
-          $ref: '#/components/schemas/LambdaFunctionConfiguration'
-        Tags:
-          additionalProperties:
-            type: string
-          type: object
-      type: object
     LambdaFunctionCode:
       properties:
         ImageUri:
@@ -7274,18 +7098,6 @@ components:
           description: HTTP status code from the invocation
           type: integer
       type: object
-    LambdaListEventSourceMappingsInput:
-      properties:
-        EventSourceArn:
-          type: string
-        FunctionName:
-          type: string
-        Marker:
-          type: string
-        MaxItems:
-          format: int32
-          type: integer
-      type: object
     LambdaListEventSourceMappingsOutput:
       properties:
         EventSourceMappings:
@@ -7294,20 +7106,6 @@ components:
           type: array
         NextMarker:
           type: string
-      type: object
-    LambdaListFunctionsInput:
-      properties:
-        FunctionVersion:
-          enum:
-            - ALL
-          type: string
-        Marker:
-          type: string
-        MasterRegion:
-          type: string
-        MaxItems:
-          format: int32
-          type: integer
       type: object
     LambdaListFunctionsOutput:
       properties:
@@ -10333,11 +10131,6 @@ components:
           description: The new name for the REST API
           type: string
       type: object
-    RestoreSecretInput:
-      properties:
-        SecretId:
-          type: string
-      type: object
     RestoreSecretOutput:
       properties:
         ARN:
@@ -11803,65 +11596,6 @@ components:
         UsePreviousValue:
           type: boolean
       type: object
-    StackResource:
-      properties:
-        Description:
-          type: string
-        DriftInformation:
-          properties:
-            LastDriftDetectionTimestamp:
-              format: date-time
-              type: string
-            StackResourceDriftStatus:
-              enum:
-                - IN_SYNC
-                - MODIFIED
-                - DELETED
-                - NOT_CHECKED
-              type: string
-          type: object
-        LogicalResourceId:
-          type: string
-        ModuleInfo:
-          properties:
-            LogicalIdHierarchy:
-              type: string
-            TypeHierarchy:
-              type: string
-          type: object
-        PhysicalResourceId:
-          type: string
-        ResourceStatus:
-          enum:
-            - CREATE_IN_PROGRESS
-            - CREATE_FAILED
-            - CREATE_COMPLETE
-            - DELETE_IN_PROGRESS
-            - DELETE_FAILED
-            - DELETE_COMPLETE
-            - DELETE_SKIPPED
-            - UPDATE_IN_PROGRESS
-            - UPDATE_FAILED
-            - UPDATE_COMPLETE
-            - IMPORT_FAILED
-            - IMPORT_COMPLETE
-            - IMPORT_IN_PROGRESS
-            - IMPORT_ROLLBACK_IN_PROGRESS
-            - IMPORT_ROLLBACK_FAILED
-            - IMPORT_ROLLBACK_COMPLETE
-          type: string
-        ResourceStatusReason:
-          type: string
-        ResourceType:
-          type: string
-        StackId:
-          type: string
-        StackName:
-          type: string
-        Timestamp:
-          format: date-time
-          type: string
-      type: object
     StackResourceSummary:
       properties:
         DriftInformation:
@@ -12134,63 +11868,6 @@ components:
         StartDate:
           description: Start timestamp (Unix epoch)
           type: number
-      type: object
-    StateMachineDescription:
-      properties:
-        CreationDate:
-          type: number
-        Definition:
-          description: Amazon States Language definition (JSON string)
-          type: string
-        Description:
-          type: string
-        Label:
-          type: string
-        LoggingConfiguration:
-          properties:
-            Destinations:
-              items:
-                properties:
-                  CloudWatchLogsLogGroup:
-                    properties:
-                      LogGroupArn:
-                        type: string
-                    type: object
-                type: object
-              type: array
-            IncludeExecutionData:
-              type: boolean
-            Level:
-              enum:
-                - ALL
-                - ERROR
-                - FATAL
-                - "OFF"
-              type: string
-          type: object
-        Name:
-          type: string
-        RevisionId:
-          type: string
-        RoleArn:
-          type: string
-        StateMachineArn:
-          type: string
-        Status:
-          enum:
-            - ACTIVE
-            - DELETING
-          type: string
-        TracingConfiguration:
-          properties:
-            Enabled:
-              type: boolean
-          type: object
-        Type:
-          enum:
-            - STANDARD
-            - EXPRESS
-          type: string
       type: object
     StateMachineListItem:
       properties:

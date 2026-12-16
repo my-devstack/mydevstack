@@ -7,31 +7,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ecr"
 	ecrtypes "github.com/aws/aws-sdk-go-v2/service/ecr/types"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerECRRoutes(r chi.Router) {
-	r.Route("/ecr", func(r chi.Router) {
-		// Repositories
-		r.Get("/repositories", h.ecrDescribeRepositories)
-		r.Post("/repositories", h.ecrCreateRepository)
-		r.Get("/repositories/{repositoryName:*}", h.ecrDescribeRepository)
-		r.Delete("/repositories/{repositoryName:*}", h.ecrDeleteRepository)
-
-		// Authorization
-		r.Get("/authorization-token", h.ecrGetAuthorizationToken)
-
-		// Images (specific routes must be registered before the generic one)
-		r.Get("/images/details/{repositoryName:*}", h.ecrDescribeImages)
-		r.Get("/images/batch-get/{repositoryName:*}", h.ecrBatchGetImage)
-		r.Post("/images/batch-delete/{repositoryName:*}", h.ecrBatchDeleteImage)
-		r.Get("/images/{repositoryName:*}", h.ecrListImages)
-
-		// Tags
-		r.Get("/tags/{repositoryName:*}", h.ecrListTagsForResource)
-		r.Put("/tags/{repositoryName:*}", h.ecrUpdateTags)
-	})
-}
 
 // ecrRepositoryARN builds the full ARN for a repository. ECR tag operations
 // require a ResourceArn. The emulator uses the well-known account ID

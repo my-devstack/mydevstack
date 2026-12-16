@@ -6,22 +6,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerSSMRoutes(r chi.Router) {
-	r.Route("/ssm", func(r chi.Router) {
-		r.Get("/parameters", h.parametersGETDispatcher)
-		r.Get("/parameters/{parameterName}", h.getParameter)
-		r.Post("/parameters", h.putParameter)
-		r.Delete("/parameters/{parameterName}", h.deleteParameter)
-		r.Get("/parameters/{parameterName}/history", h.getParameterHistory)
-		r.Get("/parameters-by-path/{path:*}", h.getParametersByPath)
-		r.Post("/tags", h.addTagsToResource)
-		r.Get("/tags", h.listTagsForResourceGET)
-		r.Post("/tags/delete", h.removeTagsFromResource)
-	})
-}
 
 func (h *ProxyHandler) getParameter(w http.ResponseWriter, r *http.Request) {
 	input := &ssm.GetParameterInput{
@@ -76,8 +61,8 @@ func (h *ProxyHandler) getParametersCore(w http.ResponseWriter, input *ssm.GetPa
 func (h *ProxyHandler) getParametersByPath(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {
-		Recursive bool   `json:"Recursive"`
-		MaxResults int32 `json:"MaxResults"`
+		Recursive  bool   `json:"Recursive"`
+		MaxResults int32  `json:"MaxResults"`
 		NextToken  string `json:"NextToken"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {

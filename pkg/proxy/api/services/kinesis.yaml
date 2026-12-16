@@ -741,16 +741,6 @@ components:
     # ============================================================
     # DescribeStream
     # ============================================================
-    DescribeStreamInput:
-      type: object
-      properties:
-        StreamName:
-          type: string
-        Limit:
-          type: integer
-          format: int32
-        ExclusiveStartShardId:
-          type: string
 
     DescribeStreamOutput:
       type: object
@@ -761,11 +751,6 @@ components:
     # ============================================================
     # DescribeStreamSummary
     # ============================================================
-    DescribeStreamSummaryInput:
-      type: object
-      properties:
-        StreamName:
-          type: string
 
     DescribeStreamSummaryOutput:
       type: object
@@ -776,13 +761,6 @@ components:
     # ============================================================
     # DeleteStream
     # ============================================================
-    DeleteStreamInput:
-      type: object
-      properties:
-        StreamName:
-          type: string
-        EnforceConsumerDeletion:
-          type: boolean
 
     DeleteStreamOutput:
       type: object

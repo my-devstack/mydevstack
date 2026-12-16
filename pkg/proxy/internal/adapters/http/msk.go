@@ -5,19 +5,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerMSKRoutes(r chi.Router) {
-	r.Route("/msk", func(r chi.Router) {
-		r.Get("/clusters", h.listClustersV2)
-		r.Post("/clusters", h.createClusterV2)
-		r.Get("/clusters/{clusterArn}/bootstrap-brokers", h.getBootstrapBrokers)
-		r.Get("/clusters/{clusterArn}", h.describeClusterV2)
-		r.Delete("/clusters/{clusterArn}", h.deleteCluster)
-
-	})
-}
 
 func (h *ProxyHandler) listClustersV2(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
@@ -84,5 +72,3 @@ func (h *ProxyHandler) getBootstrapBrokers(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-
-

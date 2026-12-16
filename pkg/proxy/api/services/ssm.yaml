@@ -521,13 +521,6 @@ components:
     # ============================================================
     # GetParameter
     # ============================================================
-    GetParameterInput:
-      type: object
-      properties:
-        Name:
-          type: string
-        WithDecryption:
-          type: boolean
 
     GetParameterOutput:
       type: object
@@ -584,11 +577,6 @@ components:
     # ============================================================
     # DeleteParameter
     # ============================================================
-    DeleteParameterInput:
-      type: object
-      properties:
-        Name:
-          type: string
 
     DeleteParameterOutput:
       type: object

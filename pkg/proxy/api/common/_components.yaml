@@ -129,16 +129,6 @@ components:
           enum: [enabled, disabled]
           description: Current key status
 
-    IAMGroupUsersResponse:
-      type: object
-      properties:
-        Users:
-          type: array
-          items: {}
-        IsTruncated:
-          type: boolean
-        Marker:
-          type: string
 
     RDSDBInstanceResponse:
       type: object
@@ -195,9 +185,6 @@ components:
               EngineVersion:     { type: string }
               DBEngineVersionDescription: { type: string }
 
-    EmptySuccessResponse:
-      type: object
-      description: Response with no meaningful body content
 
     RDSStatusResponse:
       type: object
@@ -1103,17 +1090,6 @@ components:
         ResolvedImageUri:
           type: string
 
-    LambdaFunction:
-      type: object
-      properties:
-        Configuration:
-          $ref: '#/components/schemas/LambdaFunctionConfiguration'
-        Code:
-          $ref: '#/components/schemas/LambdaFunctionCodeLocation'
-        Tags:
-          type: object
-          additionalProperties:
-            type: string
 
     LambdaListFunctionsOutput:
       type: object
@@ -1679,32 +1655,7 @@ components:
     LambdaDeleteEventSourceMappingOutput:
       $ref: '#/components/schemas/LambdaEventSourceMapping'
 
-    LambdaListFunctionsInput:
-      type: object
-      properties:
-        MasterRegion:
-          type: string
-        FunctionVersion:
-          type: string
-          enum: [ALL]
-        Marker:
-          type: string
-        MaxItems:
-          type: integer
-          format: int32
 
-    LambdaListEventSourceMappingsInput:
-      type: object
-      properties:
-        EventSourceArn:
-          type: string
-        FunctionName:
-          type: string
-        Marker:
-          type: string
-        MaxItems:
-          type: integer
-          format: int32
 
     # --- ECS Types ---
 

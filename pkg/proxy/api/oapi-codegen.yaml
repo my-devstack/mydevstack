@@ -1,0 +1,13 @@
+package: v1
+output: pkg/proxy/internal/api/v1/v1.go
+generate:
+  models: true
+  client: true
+  chi-server: true
+  embedded-spec: true
+output-options:
+  skip-prune: true
+  user-templates:
+    # Legacy handlers own request parsing/validation. Keep generated param
+    # binding best-effort so wrapper validation cannot change status codes.
+    chi/chi-middleware.tmpl: scripts/openapi-codegen-postprocess/chi-middleware.tmpl

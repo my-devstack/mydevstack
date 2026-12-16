@@ -5,23 +5,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sns"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerSNSRoutes(r chi.Router) {
-	r.Route("/sns", func(r chi.Router) {
-		r.Get("/topics", h.listTopics)
-		r.Post("/topics", h.createTopic)
-		r.Delete("/topics/{topicArn}", h.deleteTopic)
-
-		r.Post("/subscriptions", h.subscribe)
-		r.Delete("/subscriptions/{subscriptionArn}", h.unsubscribe)
-		r.Get("/subscriptions", h.listSubscriptions)
-		r.Get("/subscriptions/by-topic/{topicArn}", h.listSubscriptionsByTopic)
-
-		r.Post("/publish", h.publish)
-	})
-}
 
 func (h *ProxyHandler) listTopics(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
@@ -145,5 +129,3 @@ func (h *ProxyHandler) publish(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-
-

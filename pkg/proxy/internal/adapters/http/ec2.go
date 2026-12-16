@@ -6,30 +6,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerEC2Routes(r chi.Router) {
-	r.Route("/ec2", func(r chi.Router) {
-		// Instances
-		r.Get("/instances", h.listInstances)
-		r.Post("/instances", h.runInstance)
-		r.Get("/instances/{instanceId}", h.getInstance)
-		r.Delete("/instances/{instanceId}", h.terminateInstance)
-		r.Post("/instances/{instanceId}/start", h.startInstance)
-		r.Post("/instances/{instanceId}/stop", h.stopInstance)
-		// Key Pairs
-		r.Get("/key-pairs", h.listKeyPairs)
-		r.Post("/key-pairs", h.createKeyPair)
-		r.Post("/key-pairs/import", h.importKeyPair)
-		r.Delete("/key-pairs/{keyName}", h.deleteKeyPair)
-		// Security Groups
-		r.Get("/security-groups", h.listSecurityGroups)
-		r.Post("/security-groups", h.createSecurityGroup)
-		r.Delete("/security-groups/{groupId}", h.deleteSecurityGroup)
-		r.Post("/security-groups/{groupId}/ingress", h.authorizeIngress)
-	})
-}
 
 // ---------------------------------------------------------------------------
 // Instances
@@ -247,5 +224,3 @@ func (h *ProxyHandler) authorizeIngress(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-
-

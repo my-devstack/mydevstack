@@ -6,25 +6,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs"
 	cwlogstypes "github.com/aws/aws-sdk-go-v2/service/cloudwatchlogs/types"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerCloudWatchLogsRoutes(r chi.Router) {
-	r.Route("/cloudwatch-logs", func(r chi.Router) {
-		r.Get("/log-groups", h.describeLogGroups)
-		r.Post("/log-groups", h.createLogGroup)
-		r.Delete("/log-groups/{logGroupName}", h.deleteLogGroup)
-		r.Put("/log-groups/{logGroupName}/retention", h.putRetentionPolicy)
-
-		r.Get("/log-groups/{logGroupName}/log-streams", h.describeLogStreams)
-		r.Post("/log-groups/{logGroupName}/log-streams", h.createLogStream)
-		r.Post("/log-groups/{logGroupName}/log-streams/{logStreamName}/events", h.putLogEvents)
-		r.Get("/log-groups/{logGroupName}/log-streams/{logStreamName}/events", h.getLogEvents)
-
-		r.Post("/metric-filters", h.putMetricFilter)
-		r.Get("/metric-filters", h.describeMetricFilters)
-	})
-}
 
 func (h *ProxyHandler) describeLogGroups(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
@@ -71,10 +53,10 @@ func (h *ProxyHandler) deleteLogGroup(w http.ResponseWriter, r *http.Request) {
 func (h *ProxyHandler) describeLogStreams(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {
-		OrderBy        string `json:"OrderBy"`
-		Descending     bool   `json:"Descending"`
-		Limit          int32  `json:"Limit"`
-		NextToken      string `json:"NextToken"`
+		OrderBy             string `json:"OrderBy"`
+		Descending          bool   `json:"Descending"`
+		Limit               int32  `json:"Limit"`
+		NextToken           string `json:"NextToken"`
 		LogStreamNamePrefix string `json:"LogStreamNamePrefix"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {
@@ -140,9 +122,9 @@ func (h *ProxyHandler) putLogEvents(w http.ResponseWriter, r *http.Request) {
 func (h *ProxyHandler) getLogEvents(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {
-		Limit          int32  `json:"Limit"`
-		NextToken      string `json:"NextToken"`
-		StartFromHead  bool   `json:"StartFromHead"`
+		Limit         int32  `json:"Limit"`
+		NextToken     string `json:"NextToken"`
+		StartFromHead bool   `json:"StartFromHead"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {
 		sendError(w, http.StatusBadRequest, "Invalid request body", err)

@@ -10,30 +10,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerKinesisRoutes(r chi.Router) {
-	r.Route("/kinesis", func(r chi.Router) {
-		r.Get("/streams", h.listStreams)
-		r.Post("/streams", h.createStream)
-		r.Get("/streams/{streamName}", h.describeStream)
-		r.Get("/streams/{streamName}/summary", h.describeStreamSummary)
-		r.Delete("/streams/{streamName}", h.deleteStream)
-		r.Put("/streams/{streamName}", h.updateShardCount)
-
-		r.Get("/streams/{streamName}/shards", h.listShards)
-		r.Get("/streams/{streamName}/shards/{shardId}/iterator", h.getShardIterator)
-		r.Get("/streams/{streamName}/shards/{shardId}/records", h.getRecords)
-
-		r.Post("/streams/{streamName}/records", h.putRecord)
-		r.Post("/streams/{streamName}/records/batch", h.putRecords)
-
-		r.Post("/streams/{streamName}/shards/{shardId}/merge", h.mergeShards)
-		r.Post("/streams/{streamName}/shards/{shardId}/split", h.splitShard)
-
-		r.Post("/streams/{streamName}/enhanced-monitoring", h.enableEnhancedMonitoring)
-		r.Delete("/streams/{streamName}/enhanced-monitoring", h.disableEnhancedMonitoring)
-	})
-}
-
 func (h *ProxyHandler) listStreams(w http.ResponseWriter, r *http.Request) {
 	exclusiveStartStreamName := r.URL.Query().Get("ExclusiveStartStreamName")
 	var limit int32
@@ -233,7 +209,7 @@ func (h *ProxyHandler) putRecords(w http.ResponseWriter, r *http.Request) {
 func (h *ProxyHandler) mergeShards(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {
-		ShardToMerge    string `json:"ShardToMerge"`
+		ShardToMerge         string `json:"ShardToMerge"`
 		AdjacentShardToMerge string `json:"AdjacentShardToMerge"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {

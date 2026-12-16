@@ -5,23 +5,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerSecretsManagerRoutes(r chi.Router) {
-	r.Route("/secrets-manager", func(r chi.Router) {
-		r.Get("/secrets", h.listSecrets)
-		r.Post("/secrets", h.createSecret)
-		r.Get("/secrets/{secretId}", h.describeSecret)
-		r.Put("/secrets/{secretId}", h.updateSecret)
-		r.Delete("/secrets/{secretId}", h.deleteSecret)
-		r.Post("/secrets/{secretId}/restore", h.restoreSecret)
-		r.Post("/secrets/{secretId}/rotate", h.rotateSecret)
-		r.Put("/secrets/{secretId}/value", h.putSecretValue)
-		r.Get("/secrets/{secretId}/value", h.getSecretValue)
-		r.Get("/random-password", h.getRandomPasswordGET)
-	})
-}
 
 func (h *ProxyHandler) listSecrets(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
@@ -84,8 +68,8 @@ func (h *ProxyHandler) putSecretValue(w http.ResponseWriter, r *http.Request) {
 func (h *ProxyHandler) deleteSecret(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	var body struct {
-		RecoveryWindowInDays        int64 `json:"RecoveryWindowInDays"`
-		ForceDeleteWithoutRecovery bool   `json:"ForceDeleteWithoutRecovery"`
+		RecoveryWindowInDays       int64 `json:"RecoveryWindowInDays"`
+		ForceDeleteWithoutRecovery bool  `json:"ForceDeleteWithoutRecovery"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {
 		sendError(w, http.StatusBadRequest, "Invalid request body", err)
@@ -165,14 +149,14 @@ func (h *ProxyHandler) rotateSecret(w http.ResponseWriter, r *http.Request) {
 // getRandomPasswordGET serves GET /secrets-manager/random-password with query params.
 func (h *ProxyHandler) getRandomPasswordGET(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		PasswordLength        int64  `json:"passwordLength"`
-		ExcludeCharacters     string `json:"excludeCharacters"`
-		ExcludeNumbers        bool   `json:"excludeNumbers"`
-		ExcludePunctuation    bool   `json:"excludePunctuation"`
-		ExcludeUppercase      bool   `json:"excludeUppercase"`
-		ExcludeLowercase      bool   `json:"excludeLowercase"`
-		IncludeSpace          bool   `json:"includeSpace"`
-		RequireEachIncludedType bool `json:"requireEachIncludedType"`
+		PasswordLength          int64  `json:"passwordLength"`
+		ExcludeCharacters       string `json:"excludeCharacters"`
+		ExcludeNumbers          bool   `json:"excludeNumbers"`
+		ExcludePunctuation      bool   `json:"excludePunctuation"`
+		ExcludeUppercase        bool   `json:"excludeUppercase"`
+		ExcludeLowercase        bool   `json:"excludeLowercase"`
+		IncludeSpace            bool   `json:"includeSpace"`
+		RequireEachIncludedType bool   `json:"requireEachIncludedType"`
 	}
 	if err := parseQueryInto(r, &req); err != nil {
 		sendError(w, http.StatusBadRequest, "Invalid query parameters", err)

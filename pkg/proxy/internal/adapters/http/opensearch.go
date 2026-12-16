@@ -8,23 +8,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func (h *ProxyHandler) registerOpenSearchRoutes(r chi.Router) {
-	r.Route("/opensearch", func(r chi.Router) {
-		r.Get("/domains", h.listDomainNames)
-		r.Post("/domains", h.createDomain)
-		r.Get("/domains/{domainName}", h.describeDomain)
-		r.Put("/domains/{domainName}/config", h.updateDomainConfig)
-		r.Get("/domains/{domainName}/config", h.describeDomainConfig)
-		r.Delete("/domains/{domainName}", h.deleteDomain)
-		r.Post("/tags", h.addOpenSearchTags)
-		r.Delete("/tags", h.removeOpenSearchTags)
-		r.Get("/tags", h.listOpenSearchTags)
-
-		r.Get("/compatible-versions", h.getCompatibleVersions)
-
-	})
-}
-
 func (h *ProxyHandler) listDomainNames(w http.ResponseWriter, r *http.Request) {
 	bodyBytes := readBody(r)
 	input := &opensearch.ListDomainNamesInput{}
@@ -166,5 +149,3 @@ func (h *ProxyHandler) getCompatibleVersions(w http.ResponseWriter, r *http.Requ
 	}
 	writeJSON(w, http.StatusOK, result)
 }
-
-

@@ -6,53 +6,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
-	"github.com/go-chi/chi/v5"
 )
-
-func (h *ProxyHandler) registerVpcRoutes(r chi.Router) {
-	r.Route("/vpc", func(r chi.Router) {
-		// VPCs
-		r.Get("/vpcs", h.listVpcs)
-		r.Post("/vpcs", h.createVpc)
-		r.Delete("/vpcs/{vpcId}", h.deleteVpc)
-		// Subnets
-		r.Get("/subnets", h.listSubnets)
-		r.Post("/subnets", h.createSubnet)
-		r.Delete("/subnets/{subnetId}", h.deleteSubnet)
-		// Route Tables
-		r.Get("/route-tables", h.listRouteTables)
-		r.Post("/route-tables", h.createRouteTable)
-		r.Delete("/route-tables/{rtbId}", h.deleteRouteTable)
-		r.Post("/route-tables/{rtbId}/routes", h.createVpcRoute)
-		r.Delete("/route-tables/{rtbId}/routes/{cidr}", h.deleteVpcRoute)
-		r.Post("/route-tables/{rtbId}/associate", h.associateRouteTable)
-		r.Post("/route-tables/{rtbId}/disassociate", h.disassociateRouteTable)
-		// Internet Gateways
-		r.Get("/internet-gateways", h.listInternetGateways)
-		r.Post("/internet-gateways", h.createInternetGateway)
-		r.Delete("/internet-gateways/{igwId}", h.deleteInternetGateway)
-		r.Post("/internet-gateways/{igwId}/attach", h.attachInternetGateway)
-		r.Post("/internet-gateways/{igwId}/detach", h.detachInternetGateway)
-		// NAT Gateways
-		r.Get("/nat-gateways", h.listNatGateways)
-		r.Post("/nat-gateways", h.createNatGateway)
-		r.Delete("/nat-gateways/{natGwId}", h.deleteNatGateway)
-		// Network ACLs
-		r.Get("/network-acls", h.listNetworkAcls)
-		r.Post("/network-acls", h.createNetworkAcl)
-		r.Delete("/network-acls/{naclId}", h.deleteNetworkAcl)
-		r.Post("/network-acls/{naclId}/entries", h.createNetworkAclEntry)
-		r.Delete("/network-acls/{naclId}/entries/{ruleNumber}", h.deleteNetworkAclEntry)
-		// VPC Flow Logs
-		r.Get("/flow-logs", h.listFlowLogs)
-		r.Post("/flow-logs", h.createFlowLogs)
-		r.Delete("/flow-logs/{flowLogId}", h.deleteFlowLogs)
-		// Elastic IPs
-		r.Get("/elastic-ips", h.listElasticIps)
-		r.Post("/elastic-ips", h.allocateElasticIp)
-		r.Delete("/elastic-ips/{allocationId}", h.releaseElasticIp)
-	})
-}
 
 // ---------------------------------------------------------------------------
 // VPCs
@@ -199,23 +153,23 @@ func (h *ProxyHandler) createVpcRoute(w http.ResponseWriter, r *http.Request) {
 	rtbID := urlParam(r, "rtbId")
 	bodyBytes := readBody(r)
 	var body struct {
-		DestinationCidrBlock    *string `json:"DestinationCidrBlock"`
-		GatewayId               *string `json:"GatewayId"`
-		NatGatewayId            *string `json:"NatGatewayId"`
-		NetworkInterfaceId      *string `json:"NetworkInterfaceId"`
-		VpcPeeringConnectionId  *string `json:"VpcPeeringConnectionId"`
+		DestinationCidrBlock   *string `json:"DestinationCidrBlock"`
+		GatewayId              *string `json:"GatewayId"`
+		NatGatewayId           *string `json:"NatGatewayId"`
+		NetworkInterfaceId     *string `json:"NetworkInterfaceId"`
+		VpcPeeringConnectionId *string `json:"VpcPeeringConnectionId"`
 	}
 	if err := parseBody(bodyBytes, &body); err != nil {
 		sendError(w, http.StatusBadRequest, "Invalid request body", err)
 		return
 	}
 	input := &ec2.CreateRouteInput{
-		RouteTableId:            aws.String(rtbID),
-		DestinationCidrBlock:    body.DestinationCidrBlock,
-		GatewayId:               body.GatewayId,
-		NatGatewayId:            body.NatGatewayId,
-		NetworkInterfaceId:      body.NetworkInterfaceId,
-		VpcPeeringConnectionId:  body.VpcPeeringConnectionId,
+		RouteTableId:           aws.String(rtbID),
+		DestinationCidrBlock:   body.DestinationCidrBlock,
+		GatewayId:              body.GatewayId,
+		NatGatewayId:           body.NatGatewayId,
+		NetworkInterfaceId:     body.NetworkInterfaceId,
+		VpcPeeringConnectionId: body.VpcPeeringConnectionId,
 	}
 	result, err := h.Svc.Vpc().CreateRoute(h.ctx, input)
 	if err != nil {

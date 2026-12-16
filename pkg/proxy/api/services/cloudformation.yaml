@@ -323,45 +323,6 @@ components:
         ExportName:
           type: string
 
-    StackResource:
-      type: object
-      properties:
-        StackId:
-          type: string
-        StackName:
-          type: string
-        LogicalResourceId:
-          type: string
-        PhysicalResourceId:
-          type: string
-        ResourceType:
-          type: string
-        Timestamp:
-          type: string
-          format: date-time
-        ResourceStatus:
-          type: string
-          enum: [CREATE_IN_PROGRESS, CREATE_FAILED, CREATE_COMPLETE, DELETE_IN_PROGRESS, DELETE_FAILED, DELETE_COMPLETE, DELETE_SKIPPED, UPDATE_IN_PROGRESS, UPDATE_FAILED, UPDATE_COMPLETE, IMPORT_FAILED, IMPORT_COMPLETE, IMPORT_IN_PROGRESS, IMPORT_ROLLBACK_IN_PROGRESS, IMPORT_ROLLBACK_FAILED, IMPORT_ROLLBACK_COMPLETE]
-        ResourceStatusReason:
-          type: string
-        Description:
-          type: string
-        DriftInformation:
-          type: object
-          properties:
-            StackResourceDriftStatus:
-              type: string
-              enum: [IN_SYNC, MODIFIED, DELETED, NOT_CHECKED]
-            LastDriftDetectionTimestamp:
-              type: string
-              format: date-time
-        ModuleInfo:
-          type: object
-          properties:
-            TypeHierarchy:
-              type: string
-            LogicalIdHierarchy:
-              type: string
 
     StackResourceSummary:
       type: object
