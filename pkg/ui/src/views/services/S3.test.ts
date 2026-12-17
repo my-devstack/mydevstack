@@ -371,14 +371,24 @@ describe('S3.vue', () => {
       expect(mockDeleteBucket).toHaveBeenCalledWith('test-bucket')
     })
 
-    it('deleteBucket with BucketNotEmpty error shows conflict message', async () => {
-      const err = new Error('BucketNotEmpty')
+    it('deleteBucket with API error shows generic failure message', async () => {
+      mockDeleteBucket.mockRejectedValue(new Error('Failed to delete bucket'))
+      const wrapper = mount(S3View, { global: { stubs: mountStubs } })
+      wrapper.vm.itemToDelete = { type: 'bucket', name: 'test-bucket' }
+      await wrapper.vm.deleteBucket()
+      expect(wrapper.vm.error).toBe('Failed to delete bucket: Failed to delete bucket')
+      expect(wrapper.vm.error).not.toContain('Conflict')
+    })
+
+    it('deleteBucket with legacy BucketNotEmpty error keeps generic failure message', async () => {
+      const err = new Error('Bucket not empty')
       err.name = 'BucketNotEmpty'
       mockDeleteBucket.mockRejectedValue(err)
       const wrapper = mount(S3View, { global: { stubs: mountStubs } })
       wrapper.vm.itemToDelete = { type: 'bucket', name: 'test-bucket' }
       await wrapper.vm.deleteBucket()
-      expect(wrapper.vm.error).toContain('Conflict')
+      expect(wrapper.vm.error).toBe('Failed to delete bucket: Bucket not empty')
+      expect(wrapper.vm.error).not.toContain('Conflict')
     })
 
     it('deleteObject without itemToDelete does nothing', async () => {

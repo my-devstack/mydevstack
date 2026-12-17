@@ -3,10 +3,10 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import S3DeleteModal from './S3DeleteModal.vue'
 
+const mockSettings = vi.hoisted(() => ({ darkMode: false, readOnly: false }))
+
 vi.mock('@/stores/settings', () => ({
-  useSettingsStore: () => ({
-    darkMode: false,
-  }),
+  useSettingsStore: () => mockSettings,
 }))
 
 const ModalStub = {
@@ -25,6 +25,7 @@ describe('S3DeleteModal', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.resetAllMocks()
+    mockSettings.readOnly = false
   })
 
   it('exists as a component', () => {
@@ -220,7 +221,21 @@ describe('S3DeleteModal', () => {
       global: { stubs: { Modal: ModalStub } },
     })
     expect(wrapper.html()).toContain('Delete Bucket')
-    expect(wrapper.text()).toContain('bucket and all its objects')
+    expect(wrapper.text()).toContain('This will permanently delete the bucket and all its objects, versions, and delete markers. This action cannot be undone.')
+  })
+
+  it('shows unchanged folder delete copy', () => {
+    const wrapper = mount(S3DeleteModal, {
+      props: {
+        open: true,
+        item: { type: 'folder', name: 'folder/' },
+        objectCount: 3,
+        loading: false,
+      },
+      global: { stubs: { Modal: ModalStub } },
+    })
+    expect(wrapper.text()).toContain('This will permanently delete the folder and all 3 object(s) inside it. This action cannot be undone.')
+    expect(wrapper.text()).not.toContain('delete markers')
   })
 
   it('shows "Delete Object" title for object type', () => {
@@ -233,7 +248,40 @@ describe('S3DeleteModal', () => {
       global: { stubs: { Modal: ModalStub } },
     })
     expect(wrapper.html()).toContain('Delete Object')
-    expect(wrapper.text()).toContain('permanently delete the object')
+    expect(wrapper.text()).toContain('This will permanently delete the object. This action cannot be undone.')
+    expect(wrapper.text()).not.toContain('delete markers')
+  })
+
+  it('disables delete and blocks delete emit in read-only mode', async () => {
+    mockSettings.readOnly = true
+    const wrapper = mount(S3DeleteModal, {
+      props: {
+        open: true,
+        item: { type: 'bucket', name: 'my-bucket' },
+        loading: false,
+      },
+      global: { stubs: { Modal: ModalStub } },
+    })
+    const deleteButton = wrapper.findAll('button').find(b => b.text() === 'Delete')
+    expect(deleteButton).toBeTruthy()
+    expect(deleteButton?.attributes('disabled')).toBeDefined()
+    expect(deleteButton?.attributes('title')).toBe('Read-only mode: action not allowed')
+    await deleteButton?.trigger('click')
+    expect(wrapper.emitted('delete')).toBeFalsy()
+  })
+
+  it('delete button title is Delete bucket when not read-only', () => {
+    const wrapper = mount(S3DeleteModal, {
+      props: {
+        open: true,
+        item: { type: 'bucket', name: 'my-bucket' },
+        loading: false,
+      },
+      global: { stubs: { Modal: ModalStub } },
+    })
+    const deleteButton = wrapper.findAll('button').find(b => b.text() === 'Delete')
+    expect(deleteButton?.attributes('disabled')).toBeUndefined()
+    expect(deleteButton?.attributes('title')).toBe('Delete bucket')
   })
 
   it('shows Deleting... when loading is true', () => {

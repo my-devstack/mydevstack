@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -603,11 +604,12 @@ func TestS3_DeleteObject(t *testing.T) {
 func TestS3_DeleteBucket(t *testing.T) {
 	t.Parallel()
 
-	t.Run("success", func(t *testing.T) {
+	t.Run("success empty bucket", func(t *testing.T) {
 		t.Parallel()
 		svc := createMockSvc(t, nil)
 		mp := mockports.NewS3Port(t)
-		mp.EXPECT().DeleteBucket(mock.Anything, mock.Anything).Return(&s3.DeleteBucketOutput{}, nil)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{}, nil).Once()
+		mp.EXPECT().DeleteBucket(mock.Anything, mock.Anything).Return(&s3.DeleteBucketOutput{}, nil).Once()
 		svc.EXPECT().S3().Return(mp)
 		versionSvc := createTestVersionService(t)
 		handler := NewProxyHandler(context.Background(), svc, versionSvc)
@@ -616,11 +618,211 @@ func TestS3_DeleteBucket(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
-	t.Run("error", func(t *testing.T) {
+	t.Run("success versioned bucket multi-page versions and delete markers", func(t *testing.T) {
 		t.Parallel()
 		svc := createMockSvc(t, nil)
 		mp := mockports.NewS3Port(t)
-		mp.EXPECT().DeleteBucket(mock.Anything, mock.Anything).Return(nil, errors.New("delete error"))
+		var order []string
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.MatchedBy(func(in *s3.ListObjectVersionsInput) bool {
+			return in.Bucket != nil && *in.Bucket == "b" && in.KeyMarker == nil && in.VersionIdMarker == nil
+		})).Return(&s3.ListObjectVersionsOutput{
+			IsTruncated:         boolPtr(true),
+			NextKeyMarker:       strPtr("k1"),
+			NextVersionIdMarker: strPtr("v1"),
+			Versions: []types.ObjectVersion{
+				{Key: strPtr("k1"), VersionId: strPtr("v1")},
+			},
+			DeleteMarkers: []types.DeleteMarkerEntry{
+				{Key: strPtr("dm"), VersionId: strPtr("dm1")},
+			},
+		}, nil).Run(func(_ context.Context, _ *s3.ListObjectVersionsInput) {
+			order = append(order, "list-page-1")
+		}).Once()
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.MatchedBy(func(in *s3.ListObjectVersionsInput) bool {
+			return in.Bucket != nil && *in.Bucket == "b" &&
+				in.KeyMarker != nil && *in.KeyMarker == "k1" &&
+				in.VersionIdMarker != nil && *in.VersionIdMarker == "v1"
+		})).Return(&s3.ListObjectVersionsOutput{
+			IsTruncated: boolPtr(false),
+			Versions: []types.ObjectVersion{
+				{Key: strPtr("k2"), VersionId: strPtr("v2")},
+			},
+		}, nil).Run(func(_ context.Context, _ *s3.ListObjectVersionsInput) {
+			order = append(order, "list-page-2")
+		}).Once()
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.MatchedBy(func(in *s3.ListObjectVersionsInput) bool {
+			return in.Bucket != nil && *in.Bucket == "b" && in.KeyMarker == nil && in.VersionIdMarker == nil
+		})).Return(&s3.ListObjectVersionsOutput{}, nil).Run(func(_ context.Context, _ *s3.ListObjectVersionsInput) {
+			order = append(order, "list-empty")
+		}).Once()
+		mp.EXPECT().DeleteObjects(mock.Anything, mock.MatchedBy(func(in *s3.DeleteObjectsInput) bool {
+			if in.Bucket == nil || *in.Bucket != "b" || in.Delete == nil || !boolPtrValue(in.Delete.Quiet) {
+				return false
+			}
+			if len(in.Delete.Objects) != 3 {
+				return false
+			}
+			got := map[string]string{}
+			for _, o := range in.Delete.Objects {
+				got[strPtrValue(o.Key)] = strPtrValue(o.VersionId)
+			}
+			return got["k1"] == "v1" && got["k2"] == "v2" && got["dm"] == "dm1"
+		})).Return(&s3.DeleteObjectsOutput{}, nil).Run(func(_ context.Context, _ *s3.DeleteObjectsInput) {
+			order = append(order, "delete-objects")
+		}).Once()
+		mp.EXPECT().DeleteBucket(mock.Anything, mock.MatchedBy(func(in *s3.DeleteBucketInput) bool {
+			return in.Bucket != nil && *in.Bucket == "b"
+		})).Return(&s3.DeleteBucketOutput{}, nil).Run(func(_ context.Context, _ *s3.DeleteBucketInput) {
+			order = append(order, "delete-bucket")
+		}).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, []string{"list-page-1", "list-page-2", "delete-objects", "list-empty", "delete-bucket"}, order)
+	})
+
+	t.Run("success non-versioned objects purge", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{
+			Versions: []types.ObjectVersion{
+				{Key: strPtr("obj"), VersionId: strPtr("null")},
+			},
+		}, nil).Once()
+		mp.EXPECT().DeleteObjects(mock.Anything, mock.MatchedBy(func(in *s3.DeleteObjectsInput) bool {
+			if in.Delete == nil || len(in.Delete.Objects) != 1 {
+				return false
+			}
+			o := in.Delete.Objects[0]
+			return strPtrValue(o.Key) == "obj" && strPtrValue(o.VersionId) == "null" && boolPtrValue(in.Delete.Quiet)
+		})).Return(&s3.DeleteObjectsOutput{}, nil).Once()
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{}, nil).Once()
+		mp.EXPECT().DeleteBucket(mock.Anything, mock.Anything).Return(&s3.DeleteBucketOutput{}, nil).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusOK, w.Code)
+	})
+
+	t.Run("list object versions error", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(nil, errors.New("list error")).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+
+	t.Run("delete objects error", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{
+			Versions: []types.ObjectVersion{{Key: strPtr("k"), VersionId: strPtr("v")}},
+		}, nil).Once()
+		mp.EXPECT().DeleteObjects(mock.Anything, mock.Anything).Return(nil, errors.New("batch delete error")).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+
+	t.Run("repeated pagination markers error", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.MatchedBy(func(in *s3.ListObjectVersionsInput) bool {
+			return in.KeyMarker == nil && in.VersionIdMarker == nil
+		})).Return(&s3.ListObjectVersionsOutput{
+			IsTruncated:         boolPtr(true),
+			NextKeyMarker:       strPtr("k1"),
+			NextVersionIdMarker: strPtr("v1"),
+			Versions:            []types.ObjectVersion{{Key: strPtr("k1"), VersionId: strPtr("v1")}},
+		}, nil).Once()
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.MatchedBy(func(in *s3.ListObjectVersionsInput) bool {
+			return in.KeyMarker != nil && *in.KeyMarker == "k1" &&
+				in.VersionIdMarker != nil && *in.VersionIdMarker == "v1"
+		})).Return(&s3.ListObjectVersionsOutput{
+			IsTruncated:         boolPtr(true),
+			NextKeyMarker:       strPtr("k1"),
+			NextVersionIdMarker: strPtr("v1"),
+			Versions:            []types.ObjectVersion{{Key: strPtr("k1"), VersionId: strPtr("v1")}},
+		}, nil).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+
+	t.Run("object versions split into batches over 1000", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		versions := make([]types.ObjectVersion, 0, 1500)
+		for i := 0; i < 1500; i++ {
+			versions = append(versions, types.ObjectVersion{
+				Key:       strPtr("k" + fmt.Sprint(i)),
+				VersionId: strPtr("v" + fmt.Sprint(i)),
+			})
+		}
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{
+			Versions: versions,
+		}, nil).Once()
+		var batchSizes []int
+		mp.EXPECT().DeleteObjects(mock.Anything, mock.Anything).Return(&s3.DeleteObjectsOutput{}, nil).Run(func(_ context.Context, in *s3.DeleteObjectsInput) {
+			batchSizes = append(batchSizes, len(in.Delete.Objects))
+		}).Twice()
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{}, nil).Once()
+		mp.EXPECT().DeleteBucket(mock.Anything, mock.Anything).Return(&s3.DeleteBucketOutput{}, nil).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, []int{1000, 500}, batchSizes)
+	})
+
+	t.Run("delete objects per-key errors", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{
+			Versions: []types.ObjectVersion{{Key: strPtr("k"), VersionId: strPtr("v")}},
+		}, nil).Once()
+		mp.EXPECT().DeleteObjects(mock.Anything, mock.Anything).Return(&s3.DeleteObjectsOutput{
+			Errors: []types.Error{
+				{Key: strPtr("k"), Code: strPtr("AccessDenied"), Message: strPtr("denied")},
+			},
+		}, nil).Once()
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "DELETE", "/s3/buckets/b", []byte(`{"Bucket":"b"}`))
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	})
+
+	t.Run("delete bucket error", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{}, nil).Once()
+		mp.EXPECT().DeleteBucket(mock.Anything, mock.Anything).Return(nil, errors.New("delete error")).Once()
 		svc.EXPECT().S3().Return(mp)
 		versionSvc := createTestVersionService(t)
 		handler := NewProxyHandler(context.Background(), svc, versionSvc)
@@ -1402,6 +1604,15 @@ func TestS3_UnknownAction(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func strPtr(s string) *string { return &s }
+
+func strPtrValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func boolPtrValue(b *bool) bool { return b != nil && *b }
 
 func boolPtr(b bool) *bool { return &b }
 

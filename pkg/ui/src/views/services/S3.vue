@@ -206,11 +206,7 @@ async function deleteBucket() {
     itemToDelete.value = null
   } catch (e: any) {
     const errMsg = e.message || ''
-    if (e.name === 'BucketNotEmpty' || e.statusCode === 409 || errMsg.includes('not empty') || errMsg.includes('BucketNotEmpty')) {
-      error.value = 'Conflict: Cannot delete bucket - Bucket is not empty. Delete all objects first.'
-    } else {
-      error.value = 'Failed to delete bucket: ' + errMsg
-    }
+    error.value = 'Failed to delete bucket: ' + errMsg
   }
 }
 

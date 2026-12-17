@@ -942,3 +942,116 @@ test.describe('S3 object versions', () => {
   })
 })
 
+test.describe('S3 delete bucket purge', () => {
+  test.describe.configure({ timeout: 10000 })
+
+  const created: string[] = []
+
+  test.afterEach(async ({ page }) => {
+    for (const bucket of created.splice(0)) {
+      const names = await bucketNames(page).catch(() => [] as string[])
+      if (!names.includes(bucket)) continue
+      const res = await page.request.delete(`${PROXY_URL}/s3/buckets/${bucket}`)
+      expect(res.status()).toBe(200)
+    }
+  })
+
+  function uniqueBucket(prefix: string) {
+    return `test-b21-${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  }
+
+  async function createEmptyBucket(page: any, bucket: string) {
+    created.push(bucket)
+    const res = await page.request.post(`${PROXY_URL}/s3/buckets`, { data: { Bucket: bucket } })
+    expect(res.status()).toBe(200)
+  }
+
+  async function putObject(page: any, bucket: string, key: string, body: string) {
+    const res = await page.request.post(`${PROXY_URL}/s3/buckets/${bucket}/objects`, {
+      data: { Key: key, Body: body },
+    })
+    expect(res.status()).toBe(200)
+  }
+
+  async function seedVersionedBucket(page: any, bucket: string) {
+    await createEmptyBucket(page, bucket)
+    const versioning = await page.request.put(`${PROXY_URL}/s3/buckets/${bucket}/versioning`, {
+      data: { VersioningConfiguration: { Status: 'Enabled' } },
+    })
+    expect(versioning.status()).toBe(200)
+    for (const body of ['first', 'second', 'third']) {
+      await putObject(page, bucket, 'alpha.txt', body)
+    }
+    await putObject(page, bucket, 'beta.txt', 'beta1')
+    const marker = await page.request.delete(
+      `${PROXY_URL}/s3/buckets/${bucket}/objects/${encodeURIComponent('beta.txt')}`,
+    )
+    expect(marker.status()).toBe(200)
+    const versionsRes = await page.request.get(`${PROXY_URL}/s3/buckets/${bucket}/versions`)
+    expect(versionsRes.ok()).toBe(true)
+    const versions = await versionsRes.json()
+    expect(versions.Versions).toHaveLength(4)
+    expect(versions.DeleteMarkers).toHaveLength(1)
+  }
+
+  async function bucketNames(page: any): Promise<string[]> {
+    const res = await page.request.get(`${PROXY_URL}/s3/buckets`)
+    expect(res.ok()).toBe(true)
+    const json = await res.json()
+    return json.Buckets.map((b: any) => b.Name)
+  }
+
+  async function deleteBucketInUi(page: any, bucket: string) {
+    await gotoBucketList(page)
+    const row = await findBucketRow(page, bucket)
+    await row.getByRole('button', { name: 'Delete', exact: true }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'Delete Bucket', exact: true })).toBeVisible()
+    await expect(dialog).toContainText(`Delete "${bucket}"?`)
+    await expect(dialog).toContainText(
+      'This will permanently delete the bucket and all its objects, versions, and delete markers. This action cannot be undone.',
+    )
+
+    const deleteResponse = page.waitForResponse(
+      res =>
+        decodeURIComponent(new URL(res.url()).pathname) === `/s3/buckets/${bucket}` &&
+        res.request().method() === 'DELETE',
+    )
+    const listRefresh = page.waitForResponse(
+      res => new URL(res.url()).pathname === '/s3/buckets' && res.request().method() === 'GET',
+    )
+    await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+    const [delRes, listRes] = await Promise.all([deleteResponse, listRefresh])
+    expect(delRes.status()).toBe(200)
+    expect(listRes.ok()).toBe(true)
+
+    await expect(dialog).not.toBeVisible({ timeout: 5000 })
+    await expect(bucketRow(page, bucket)).toHaveCount(0)
+    expect(await bucketNames(page)).not.toContain(bucket)
+    await expect(page.getByText('Failed to delete bucket')).toHaveCount(0)
+  }
+
+  test('deletes versioned bucket with multiple versions and delete marker via UI', async ({ page }) => {
+    const bucket = uniqueBucket('ver')
+    await seedVersionedBucket(page, bucket)
+    await deleteBucketInUi(page, bucket)
+  })
+
+  test('deletes non-versioned bucket with objects via UI', async ({ page }) => {
+    const bucket = uniqueBucket('plain')
+    await createEmptyBucket(page, bucket)
+    await putObject(page, bucket, 'plain.txt', 'hello')
+    await deleteBucketInUi(page, bucket)
+  })
+
+  test('cleanup API delete purges versioned bucket and removes it', async ({ page }) => {
+    const bucket = uniqueBucket('api')
+    await seedVersionedBucket(page, bucket)
+    const res = await page.request.delete(`${PROXY_URL}/s3/buckets/${bucket}`)
+    expect(res.status()).toBe(200)
+    expect(await bucketNames(page)).not.toContain(bucket)
+  })
+})
+

@@ -364,9 +364,110 @@ func (h *ProxyHandler) deleteObject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+const (
+	s3PurgeBatchSize     = 1000
+	s3PurgeMaxIterations = 1000
+)
+
+// purgeBucketObjects deletes every object version and delete marker in the
+// bucket. It lists versions page by page, batch-deletes them with
+// DeleteObjects, and repeats until ListObjectVersions reports no versions or
+// delete markers. A bounded iteration count guards against infinite loops.
+func (h *ProxyHandler) purgeBucketObjects(bucket string) error {
+	for iteration := 0; iteration < s3PurgeMaxIterations; iteration++ {
+		var objects []s3types.ObjectIdentifier
+
+		var keyMarker, versionIdMarker *string
+		for {
+			listInput := &s3.ListObjectVersionsInput{
+				Bucket:  aws.String(bucket),
+				MaxKeys: aws.Int32(s3PurgeBatchSize),
+			}
+			if keyMarker != nil {
+				listInput.KeyMarker = keyMarker
+			}
+			if versionIdMarker != nil {
+				listInput.VersionIdMarker = versionIdMarker
+			}
+			page, err := h.Svc.S3().ListObjectVersions(h.ctx, listInput)
+			if err != nil {
+				return fmt.Errorf("list object versions: %w", err)
+			}
+			if page == nil {
+				break
+			}
+			for _, v := range page.Versions {
+				if v.Key == nil {
+					continue
+				}
+				obj := s3types.ObjectIdentifier{Key: v.Key}
+				if v.VersionId != nil {
+					obj.VersionId = v.VersionId
+				}
+				objects = append(objects, obj)
+			}
+			for _, dm := range page.DeleteMarkers {
+				if dm.Key == nil {
+					continue
+				}
+				obj := s3types.ObjectIdentifier{Key: dm.Key}
+				if dm.VersionId != nil {
+					obj.VersionId = dm.VersionId
+				}
+				objects = append(objects, obj)
+			}
+			if page.IsTruncated == nil || !*page.IsTruncated {
+				break
+			}
+			if page.NextKeyMarker == nil && page.NextVersionIdMarker == nil {
+				break
+			}
+			if derefString(page.NextKeyMarker) == derefString(keyMarker) &&
+				derefString(page.NextVersionIdMarker) == derefString(versionIdMarker) {
+				return fmt.Errorf("list object versions: pagination markers did not advance for bucket %s", bucket)
+			}
+			keyMarker = page.NextKeyMarker
+			versionIdMarker = page.NextVersionIdMarker
+		}
+
+		if len(objects) == 0 {
+			return nil
+		}
+
+		for start := 0; start < len(objects); start += s3PurgeBatchSize {
+			end := start + s3PurgeBatchSize
+			if end > len(objects) {
+				end = len(objects)
+			}
+			batch := objects[start:end]
+			result, err := h.Svc.S3().DeleteObjects(h.ctx, &s3.DeleteObjectsInput{
+				Bucket: aws.String(bucket),
+				Delete: &s3types.Delete{
+					Objects: batch,
+					Quiet:   aws.Bool(true),
+				},
+			})
+			if err != nil {
+				return fmt.Errorf("delete objects: %w", err)
+			}
+			if result != nil && len(result.Errors) > 0 {
+				first := result.Errors[0]
+				return fmt.Errorf("delete object %s: %s: %s",
+					derefString(first.Key), derefString(first.Code), derefString(first.Message))
+			}
+		}
+	}
+	return fmt.Errorf("bucket %s purge exceeded %d iterations", bucket, s3PurgeMaxIterations)
+}
+
 func (h *ProxyHandler) deleteBucket(w http.ResponseWriter, r *http.Request) {
+	bucket := chi.URLParam(r, "bucket")
+	if err := h.purgeBucketObjects(bucket); err != nil {
+		sendError(w, http.StatusInternalServerError, "Failed to delete bucket", err)
+		return
+	}
 	input := &s3.DeleteBucketInput{
-		Bucket: aws.String(chi.URLParam(r, "bucket")),
+		Bucket: aws.String(bucket),
 	}
 	result, err := h.Svc.S3().DeleteBucket(h.ctx, input)
 	if err != nil {

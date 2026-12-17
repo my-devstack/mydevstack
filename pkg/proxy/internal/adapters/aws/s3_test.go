@@ -151,6 +151,50 @@ func TestS3Adapter_DeleteObject(t *testing.T) {
 	assert.Equal(t, expectedOutput, output)
 }
 
+func TestS3Adapter_DeleteObjects(t *testing.T) {
+	mockClient := s3mocks.NewS3ClientPort(t)
+	ctx := context.Background()
+	input := &s3.DeleteObjectsInput{
+		Bucket: aws.String("test-bucket"),
+		Delete: &types.Delete{
+			Objects: []types.ObjectIdentifier{
+				{Key: aws.String("test.txt"), VersionId: aws.String("v1")},
+			},
+			Quiet: aws.Bool(true),
+		},
+	}
+
+	expectedOutput := &s3.DeleteObjectsOutput{}
+
+	mockClient.EXPECT().DeleteObjects(ctx, input).Return(expectedOutput, nil)
+
+	adapter := &S3Adapter{client: mockClient, region: "us-east-1"}
+	output, err := adapter.DeleteObjects(ctx, input)
+
+	assert.NoError(t, err)
+	assert.Equal(t, expectedOutput, output)
+}
+
+func TestS3Adapter_DeleteObjects_Error(t *testing.T) {
+	mockClient := s3mocks.NewS3ClientPort(t)
+	ctx := context.Background()
+	input := &s3.DeleteObjectsInput{
+		Bucket: aws.String("test-bucket"),
+		Delete: &types.Delete{
+			Objects: []types.ObjectIdentifier{{Key: aws.String("test.txt")}},
+		},
+	}
+
+	expectedErr := errors.New("delete objects failed")
+	mockClient.EXPECT().DeleteObjects(ctx, input).Return(nil, expectedErr)
+
+	adapter := &S3Adapter{client: mockClient, region: "us-east-1"}
+	output, err := adapter.DeleteObjects(ctx, input)
+
+	assert.ErrorIs(t, err, expectedErr)
+	assert.Nil(t, output)
+}
+
 func TestS3Adapter_DeleteBucket(t *testing.T) {
 	mockClient := s3mocks.NewS3ClientPort(t)
 	ctx := context.Background()

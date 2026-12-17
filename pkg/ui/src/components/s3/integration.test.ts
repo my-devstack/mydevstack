@@ -166,6 +166,27 @@ describe('S3 Components Integration', () => {
         global: { stubs: createStubs() },
       })
       expect(wrapper.html()).toContain('Delete Bucket')
+      expect(wrapper.text()).toContain('This will permanently delete the bucket and all its objects, versions, and delete markers. This action cannot be undone.')
+    })
+
+    it('renders unchanged object delete copy', () => {
+      const wrapper = mount(S3DeleteModal, {
+        props: { open: true, item: { type: 'object', name: 'file.txt' } },
+        global: { stubs: createStubs() },
+      })
+      expect(wrapper.html()).toContain('Delete Object')
+      expect(wrapper.text()).toContain('This will permanently delete the object. This action cannot be undone.')
+      expect(wrapper.text()).not.toContain('delete markers')
+    })
+
+    it('renders unchanged folder delete copy', () => {
+      const wrapper = mount(S3DeleteModal, {
+        props: { open: true, item: { type: 'folder', name: 'folder/' }, objectCount: 2 },
+        global: { stubs: createStubs() },
+      })
+      expect(wrapper.html()).toContain('Delete Folder')
+      expect(wrapper.text()).toContain('This will permanently delete the folder and all 2 object(s) inside it. This action cannot be undone.')
+      expect(wrapper.text()).not.toContain('delete markers')
     })
 
     it('does not render when open is false', () => {
@@ -264,6 +285,7 @@ describe('S3 Components Integration', () => {
         global: { stubs: createStubs() },
       })
       expect(wrapper.html()).toContain('Delete Bucket')
+      expect(wrapper.text()).toContain('versions, and delete markers')
     })
   })
 

@@ -51,6 +51,10 @@ func (a *S3Adapter) DeleteObject(ctx context.Context, input *s3.DeleteObjectInpu
 	return a.client.DeleteObject(ctx, input)
 }
 
+func (a *S3Adapter) DeleteObjects(ctx context.Context, input *s3.DeleteObjectsInput) (*s3.DeleteObjectsOutput, error) {
+	return a.client.DeleteObjects(ctx, input)
+}
+
 func (a *S3Adapter) DeleteBucket(ctx context.Context, input *s3.DeleteBucketInput) (*s3.DeleteBucketOutput, error) {
 	return a.client.DeleteBucket(ctx, input)
 }

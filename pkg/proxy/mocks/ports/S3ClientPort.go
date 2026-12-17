@@ -379,6 +379,89 @@ func (_c *S3ClientPort_DeleteObject_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
+// DeleteObjects provides a mock function for the type S3ClientPort
+func (_mock *S3ClientPort) DeleteObjects(ctx context.Context, input *s3.DeleteObjectsInput, opts ...func(*s3.Options)) (*s3.DeleteObjectsOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteObjects")
+	}
+
+	var r0 *s3.DeleteObjectsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *s3.DeleteObjectsInput, ...func(*s3.Options)) (*s3.DeleteObjectsOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *s3.DeleteObjectsInput, ...func(*s3.Options)) *s3.DeleteObjectsOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*s3.DeleteObjectsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *s3.DeleteObjectsInput, ...func(*s3.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// S3ClientPort_DeleteObjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteObjects'
+type S3ClientPort_DeleteObjects_Call struct {
+	*mock.Call
+}
+
+// DeleteObjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *s3.DeleteObjectsInput
+//   - opts ...func(*s3.Options)
+func (_e *S3ClientPort_Expecter) DeleteObjects(ctx any, input any, opts ...any) *S3ClientPort_DeleteObjects_Call {
+	return &S3ClientPort_DeleteObjects_Call{Call: _e.mock.On("DeleteObjects",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *S3ClientPort_DeleteObjects_Call) Run(run func(ctx context.Context, input *s3.DeleteObjectsInput, opts ...func(*s3.Options))) *S3ClientPort_DeleteObjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *s3.DeleteObjectsInput
+		if args[1] != nil {
+			arg1 = args[1].(*s3.DeleteObjectsInput)
+		}
+		var arg2 []func(*s3.Options)
+		var variadicArgs []func(*s3.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*s3.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *S3ClientPort_DeleteObjects_Call) Return(deleteObjectsOutput *s3.DeleteObjectsOutput, err error) *S3ClientPort_DeleteObjects_Call {
+	_c.Call.Return(deleteObjectsOutput, err)
+	return _c
+}
+
+func (_c *S3ClientPort_DeleteObjects_Call) RunAndReturn(run func(ctx context.Context, input *s3.DeleteObjectsInput, opts ...func(*s3.Options)) (*s3.DeleteObjectsOutput, error)) *S3ClientPort_DeleteObjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetBucketEncryption provides a mock function for the type S3ClientPort
 func (_mock *S3ClientPort) GetBucketEncryption(ctx context.Context, input *s3.GetBucketEncryptionInput, opts ...func(*s3.Options)) (*s3.GetBucketEncryptionOutput, error) {
 	var tmpRet mock.Arguments
