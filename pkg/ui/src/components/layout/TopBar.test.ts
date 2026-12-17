@@ -23,6 +23,7 @@ vi.mock('@/stores/settings', () => ({
 // Mutable mock route
 const mockRoute = vi.hoisted(() => ({
   meta: {} as Record<string, unknown>,
+  path: '/',
 }))
 
 vi.mock('vue-router', () => ({
@@ -52,6 +53,10 @@ function createWrapper() {
     global: {
       stubs: {
         AboutModal: true,
+        RouterLink: {
+          props: ['to'],
+          template: '<a :href="`#${to}`"><slot /></a>',
+        },
       },
     },
   })
@@ -66,6 +71,7 @@ describe('TopBar', () => {
     mockSettingsStore.emulator = ''
     mockSettingsStore.region = 'us-east-1'
     mockRoute.meta = {}
+    mockRoute.path = '/'
     vi.mocked(useConnectionStatus).mockReturnValue({
       isReachable: true,
       isConnected: true,
@@ -178,6 +184,51 @@ describe('TopBar', () => {
       const btn = wrapper.find('button[title="Switch to light mode"]')
       await btn.trigger('click')
       expect(mockSettingsStore.toggleDarkMode).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    })
+  })
+
+  describe('API Docs Link', () => {
+    it('renders API docs icon link next to About with href, title and aria-label', () => {
+      const wrapper = createWrapper()
+      const link = wrapper.find('[data-testid="api-docs-link"]')
+
+      expect(link.exists()).toBe(true)
+      expect(link.element.tagName).toBe('A')
+      expect(link.attributes('href')).toBe('#/api-docs')
+      expect(link.attributes('title')).toBe('Backend Proxy API Docs')
+      expect(link.attributes('aria-label')).toBe('Backend Proxy API Docs')
+      wrapper.unmount()
+    })
+
+    it('uses inactive styling when route is not /api-docs', () => {
+      mockRoute.path = '/'
+      const wrapper = createWrapper()
+      const link = wrapper.find('[data-testid="api-docs-link"]')
+
+      expect(link.classes()).toContain('text-light-muted')
+      expect(link.classes()).not.toContain('text-primary-600')
+      wrapper.unmount()
+    })
+
+    it('uses active styling when route starts with /api-docs', () => {
+      mockRoute.path = '/api-docs'
+      const wrapper = createWrapper()
+      const link = wrapper.find('[data-testid="api-docs-link"]')
+
+      expect(link.classes()).toContain('text-primary-600')
+      expect(link.classes()).toContain('bg-light-border')
+      wrapper.unmount()
+    })
+
+    it('uses dark-mode active styling when route starts with /api-docs', () => {
+      mockRoute.path = '/api-docs'
+      mockSettingsStore.darkMode = true
+      const wrapper = createWrapper()
+      const link = wrapper.find('[data-testid="api-docs-link"]')
+
+      expect(link.classes()).toContain('text-primary-400')
+      expect(link.classes()).toContain('bg-dark-border')
       wrapper.unmount()
     })
   })

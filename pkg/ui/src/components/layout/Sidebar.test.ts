@@ -580,6 +580,30 @@ describe('Sidebar Version Notification', () => {
       expect(mockPush).toHaveBeenCalledWith('/services/s3')
     })
 
+    it('does not include API Docs in sidebar navigation', () => {
+      mockRoute.path = '/api-docs'
+      const wrapper = mount(Sidebar, {
+        props: { collapsed: false },
+        global: {
+          stubs: {
+            ...createStubs(),
+            RouterLink: {
+              props: ['to'],
+              template: '<a :data-to="to"><slot /></a>',
+            },
+          },
+        },
+      })
+
+      const vm = wrapper.vm as any
+      expect(vm.navItems).toEqual([
+        { name: 'Dashboard', path: '/', icon: 'home' },
+      ])
+      expect(wrapper.text()).not.toContain('API Docs')
+      expect(wrapper.find('a[data-to="/api-docs"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
     it('navigates to correct path for each service', async () => {
       const wrapper = mount(Sidebar, {
         props: { collapsed: false },

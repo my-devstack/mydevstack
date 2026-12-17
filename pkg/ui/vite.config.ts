@@ -17,6 +17,9 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src'),
+        // Spec bundle lives in the shared contract package; Vite reads it via fs.allow below.
+        '@openapi?raw': `${resolve(__dirname, '../api/openapi.yaml')}?raw`,
+        '@openapi': resolve(__dirname, '../api/openapi.yaml'),
       },
     },
     // Exclude SDK packages referenced only in code example template literals
@@ -32,6 +35,9 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 3000,
+      fs: {
+        allow: [resolve(__dirname), resolve(__dirname, '../api')],
+      },
       proxy: {
         // Vite dev handles static assets — only proxy API paths to Go backend
         '/health':         { target, changeOrigin: true },

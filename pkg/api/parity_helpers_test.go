@@ -1,8 +1,6 @@
 package api
 
 import (
-	"context"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,10 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/my-devstack/mydevstack/pkg/proxy/internal/application"
-	configloader "github.com/my-devstack/mydevstack/pkg/proxy/internal/config"
-	"golang.org/x/sync/errgroup"
 	"gopkg.in/yaml.v3"
 )
 
@@ -100,49 +94,50 @@ func canonicalizePath(raw string) (string, []string) {
 }
 
 // ---------------------------------------------------------------------------
-// Router extraction
+// Router extraction (from checked-in route snapshot)
 // ---------------------------------------------------------------------------
 
-func parityTestConfig() *configloader.Config {
-	return &configloader.Config{
-		Port: "8081",
-		AWS: configloader.AWSProxyConfig{
-			Endpoint:  "http://localhost:4566",
-			AccessKey: "test",
-			SecretKey: "test",
-		},
-		Emulator:          "",
-		GitHubRepo:        "https://github.com/my-devstack/mydevstack",
-		VersionCheckHours: 24,
+// routeSnapshotPath returns the checked-in route snapshot produced by
+// pkg/proxy/internal/application/TestBuildRouterSnapshot. The snapshot is the
+// durable bridge between the generated chi router and this contract package,
+// so pkg/api does not import backend application/config packages.
+func routeSnapshotPath(t *testing.T) string {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot determine test file location")
 	}
+	return filepath.Join(filepath.Dir(file), "..", "proxy", "internal", "application", "testdata", "route_snapshot.txt")
 }
 
-// routerRoutes builds the production router via the shared application.BuildRouter
-// seam and extracts every registered method+route.
+// routerRoutes extracts every registered method+route from the checked-in
+// route snapshot. Each non-empty line is "METHOD rawpath" (uppercase method).
 func routerRoutes(t *testing.T) []canonicalRoute {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	wg, ctx := errgroup.WithContext(ctx)
-	container, err := application.NewContainer(ctx, wg, parityTestConfig())
+	b, err := os.ReadFile(routeSnapshotPath(t))
 	if err != nil {
-		t.Fatalf("create application container: %v", err)
+		t.Fatalf("read route snapshot: %v", err)
 	}
-	router := application.BuildRouter(container.Config, container.Handler)
-
 	var out []canonicalRoute
-	err = chi.Walk(router, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		canon, names := canonicalizePath(route)
+	for i, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		method, rawPath, ok := strings.Cut(line, " ")
+		if !ok || method == "" || rawPath == "" {
+			t.Fatalf("route snapshot line %d malformed (want \"METHOD rawpath\"): %q", i+1, line)
+		}
+		canon, names := canonicalizePath(rawPath)
 		out = append(out, canonicalRoute{
 			Method:     strings.ToLower(method),
 			Path:       canon,
 			ParamNames: names,
-			RawPath:    route,
+			RawPath:    rawPath,
 		})
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walk router: %v", err)
+	}
+	if len(out) == 0 {
+		t.Fatal("route snapshot has no routes")
 	}
 	return out
 }

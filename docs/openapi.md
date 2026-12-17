@@ -1,27 +1,40 @@
 # OpenAPI contract → generated chi router
 
-Proxy HTTP surface is contract-first: multi-file specs in `pkg/proxy/api/` bundle into `pkg/proxy/api/openapi.yaml` — the source of truth. `make gen-api` generates the chi router, models, client and embedded spec in `pkg/proxy/internal/api/v1/v1.go`; `pkg/proxy/internal/adapters/http/server_adapter.go` implements the generated `ServerInterface` by delegating to handlers. `make spec-parity` and `make gen-api-check` guard drift between the bundle, generated code and served routes.
+Proxy HTTP surface is contract-first: multi-file specs in `pkg/api/` bundle into `pkg/api/openapi.yaml` — the source of truth. `make gen-api` generates the chi router, models, client and embedded spec in `pkg/proxy/internal/api/v1/v1.go`; `pkg/proxy/internal/adapters/http/server_adapter.go` implements the generated `ServerInterface` by delegating to handlers. `make spec-parity` and `make gen-api-check` guard drift between the bundle, generated code and served routes.
 
 ## Source layout
 
 | Path | Purpose |
 |---|---|
-| `pkg/proxy/api/openapi.definitions.yaml` | Entry document: `info`, `servers`, `tags`, and the ordered `services:` list. |
-| `pkg/proxy/api/services/<service>.yaml` | Per-service `paths` + `components`. Every file here **must** be listed under `services:`. |
-| `pkg/proxy/api/common/_components.yaml` | Shared schemas merged into the bundle. |
-| `pkg/proxy/api/common/_parameters.yaml` | Shared parameters merged into the bundle. |
-| `pkg/proxy/api/openapi.yaml` | **Generated** bundle. Never hand-edit. |
-| `pkg/proxy/api/oapi-codegen.yaml` | `oapi-codegen` config for the generated Go server/types/client package. |
+| `pkg/api/openapi.definitions.yaml` | Entry document: `info`, `servers`, `tags`, and the ordered `services:` list. |
+| `pkg/api/services/<service>.yaml` | Per-service `paths` + `components`. Every file here **must** be listed under `services:`. |
+| `pkg/api/common/_components.yaml` | Shared schemas merged into the bundle. |
+| `pkg/api/common/_parameters.yaml` | Shared parameters merged into the bundle. |
+| `pkg/api/openapi.yaml` | **Generated** bundle. Never hand-edit. |
+| `pkg/api/oapi-codegen.yaml` | `oapi-codegen` config for the generated Go server/types/client package. |
+| `pkg/api/cmd/openapi-bundle/` | Bundler command + bundler tests (`bundle_test.go`). |
+| `pkg/api/*_test.go` | Spec contract, codegen-readiness, parity and helper tests. |
+| `pkg/api/parity_allowlist.yaml` | Known, accepted router/spec drift. |
 | `pkg/proxy/internal/api/v1/` | **Generated** Go code (`v1.go`) committed to the repo. Never hand-edit. |
-| `pkg/proxy/api/parity_allowlist.yaml` | Known, accepted router/spec drift. |
+| `pkg/proxy/internal/application/testdata/route_snapshot.txt` | Checked-in BE chi route snapshot, asserted equal to `BuildRouter` output by `TestBuildRouterSnapshot`. |
 
-The bundler (`pkg/proxy/cmd/openapi-bundle`) refuses to run when:
+The bundler (`pkg/api/cmd/openapi-bundle`) refuses to run when:
 
 - a `services/*.yaml` file exists but is not listed in `openapi.definitions.yaml#services`;
 - a listed service file is missing;
 - the same path key is declared in two service files.
 
 Output is deterministic: bundling the same sources twice produces byte-identical YAML.
+
+## In-app API reference viewer
+
+MyDevStack ships a read-only Redoc viewer for the committed bundle:
+
+- Open `http://localhost:3000/#/api-docs` (or click the API docs icon in the top bar, next to **About**).
+- Spec source is `pkg/api/openapi.yaml`, imported at build time through the Vite `@openapi` alias with `?raw` and parsed/validated with `js-yaml`. There is no copy of the spec in `pkg/ui/public` and no `/openapi.yaml` proxy endpoint; backend routes are unchanged.
+- Redoc standalone is bundled locally from the `redoc` npm package (`redoc/bundles/redoc.standalone.js`) and lazy-loaded with the `/api-docs` route — no CDN or network request is needed at runtime.
+- The viewer supports light/dark styling, shows loading and parse/init error states, disables download buttons and telemetry, hides the Redocly attribution logo (no CDN request), and uses path-isolated Redoc routing so app hash route `/#/api-docs` remains unchanged.
+- Vite dev allows reading `../api` via `server.fs.allow`; `pnpm run build` includes the viewer and spec in the production bundle. Storybook stories live at `API/OpenApiViewer`.
 
 ## Conventions
 
@@ -46,26 +59,39 @@ These are logged as warnings by `TestCodegenReadinessWarnings` until the baselin
 
 ## Adding an endpoint
 
-1. **Spec** — add the path/method under `pkg/proxy/api/services/<service>.yaml`. For a brand-new service file, add `services/<service>.yaml` to `services:` in `openapi.definitions.yaml` and declare a top-level tag. Use the router's exact path parameter names; give the operation a unique `operationId` (`<service><Verb><Resource>`), a declared `tag`, and a `2xx` response schema. Wildcard routes are handled only in generated postprocess (ECR `repositoryName`, ECS `taskArn`, SSM `path`).
-2. **Router** — the route table comes from the generated chi server (`pkg/proxy/internal/api/v1`), mounted by `application.BuildRouter` through `ProxyHandler.RegisterGeneratedRoutes`. The generated `ServerInterface` is a compile-time interface; there is no manual route table — do not build a separate route list for tests. Parity walks the same seam production uses.
-3. **Bundle, lint, generate** — run `make openapi`, then `make openapi-lint` (keep 0 errors / 0 warnings), then `make gen-api` (pinned oapi-codegen v2.7.1; never hand-edit the bundle or generated file). Commit both `pkg/proxy/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`.
+1. **Spec** — add the path/method under `pkg/api/services/<service>.yaml`. For a brand-new service file, add `services/<service>.yaml` to `services:` in `openapi.definitions.yaml` and declare a top-level tag. Use the router's exact path parameter names; give the operation a unique `operationId` (`<service><Verb><Resource>`), a declared `tag`, and a `2xx` response schema. Wildcard routes are handled only in generated postprocess (ECR `repositoryName`, ECS `taskArn`, SSM `path`).
+2. **Router** — the route table comes from the generated chi server (`pkg/proxy/internal/api/v1`), mounted by `application.BuildRouter` through `ProxyHandler.RegisterGeneratedRoutes`. The generated `ServerInterface` is a compile-time interface; there is no manual route table — do not build a separate route list for tests.
+3. **Bundle, lint, generate** — run `make openapi`, then `make openapi-lint` (keep 0 errors / 0 warnings), then `make gen-api` (pinned oapi-codegen v2.7.1; never hand-edit the bundle or generated file). Commit both `pkg/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`.
 4. **Adapter** — add the generated `ServerInterface` method to `pkg/proxy/internal/adapters/http/server_adapter.go`, delegating to the existing handler method (`var _ apiv1.ServerInterface = (*serverAdapter)(nil)` enforces the interface). Handler code owns body/query parsing and response contracts; the adapter must not reimplement them.
-5. **Tests** — write handler unit/integration tests as usual (Dev owns these; no E2E). Add wildcard slash tests if the endpoint uses a wildcard. Parity itself is covered automatically by `pkg/proxy/api/parity_test.go`; `TestOpenAPIRouterParity` will fail on any new route or spec operation that has no counterpart, or on a parameter-name mismatch. No per-endpoint parity entry is needed — and new drift must not be added to the allowlist.
-6. **Verify** — run `make gen-api-check`, `make spec-parity`, `make openapi-lint`, `go test ./pkg/proxy/... -count=1` and `make lint-proxy`. If you changed a GET read-operation contract, keep `pkg/proxy/api/spec_contract_test.go` green too.
+5. **Tests** — write handler unit/integration tests as usual (Dev owns these; no E2E). Add wildcard slash tests if the endpoint uses a wildcard. Parity itself is covered automatically by `pkg/api/parity_test.go`; `TestOpenAPIRouterParity` will fail on any new route or spec operation that has no counterpart, or on a parameter-name mismatch. No per-endpoint parity entry is needed — and new drift must not be added to the allowlist.
+6. **Verify** — run `make gen-api-check`, `make spec-parity`, `make openapi-lint`, `go test ./pkg/proxy/... -count=1`, `go test ./pkg/api/... -count=1` and `make lint-proxy`. If you changed a GET read-operation contract, keep `pkg/api/spec_contract_test.go` green too.
+
+## Parity route snapshot chain
+
+`pkg/api` is a domain-neutral contract package and does not import backend `application`/`config` packages. Parity is therefore snapshot-mediated:
+
+1. `TestBuildRouterSnapshot` (`pkg/proxy/internal/application`) builds the production chi router via `application.BuildRouter` and asserts the full route set equals `pkg/proxy/internal/application/testdata/route_snapshot.txt` (sorted `METHOD rawpath` lines).
+2. `TestOpenAPIRouterParity` (`pkg/api/parity_test.go`) parses that checked-in snapshot (relative path `../proxy/internal/application/testdata/route_snapshot.txt`) and compares it against `pkg/api/openapi.yaml`, applying `parity_allowlist.yaml`.
+
+`make spec-parity` runs both packages (`go test ./pkg/api/... ./pkg/proxy/internal/application/... -count=1 -v`) so the chain is unbroken: `v1.go` → `BuildRouter` → snapshot → parity vs spec. If a route set change is intentional, regenerate the snapshot with:
+
+```bash
+go test ./pkg/proxy/internal/application -run TestBuildRouterSnapshot -update-route-snapshot
+```
 
 ## Regenerating the bundle
 
 ```bash
-make openapi        # bundles sources into pkg/proxy/api/openapi.yaml
+make openapi        # bundles sources into pkg/api/openapi.yaml
 make spec-parity    # parity + allowlist + bundler completeness/determinism tests
 make openapi-lint   # Redocly lint of the bundle (errors fail, warnings do not)
 ```
 
-CI runs `make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml` — a stale bundle fails the build. Never edit `openapi.yaml` directly.
+CI runs `make openapi && git diff --exit-code pkg/api/openapi.yaml` — a stale bundle fails the build. Never edit `openapi.yaml` directly.
 
 ## Generated Go API package
 
-`pkg/proxy/internal/api/v1/v1.go` is generated from `pkg/proxy/api/openapi.yaml` with a pinned `oapi-codegen` version (`v2.7.1`, set as `OAPI_CODEGEN_VERSION` in the `Makefile`; never use `@latest`). It contains the models, client, embedded spec and chi-server bindings.
+`pkg/proxy/internal/api/v1/v1.go` is generated from `pkg/api/openapi.yaml` with a pinned `oapi-codegen` version (`v2.7.1`, set as `OAPI_CODEGEN_VERSION` in the `Makefile`; never use `@latest`). It contains the models, client, embedded spec and chi-server bindings.
 
 ```bash
 make gen-api          # regenerate pkg/proxy/internal/api/v1/v1.go
@@ -77,7 +103,7 @@ The generated package is excluded from `golangci-lint` (`pkg/proxy/.golangci.yml
 `make gen-api` is a two-stage pipeline around `oapi-codegen`:
 
 1. **Prepare** — `scripts/openapi-codegen-postprocess prepare` writes a temporary codegen-safe copy of the bundle. It quotes bare YAML `null:` property keys (otherwise kin-openapi cannot parse them) and hoists deep property `$ref`s such as `#/components/schemas/RDSDBInstanceResponse/properties/DBInstance` into named component schemas. The committed spec is never modified.
-2. **Generate + rewrite** — `oapi-codegen` runs with `pkg/proxy/api/oapi-codegen.yaml`, then `scripts/openapi-codegen-postprocess rewrite` rewrites **only** generated chi route patterns for wildcard path parameters:
+2. **Generate + rewrite** — `oapi-codegen` runs with `pkg/api/oapi-codegen.yaml`, then `scripts/openapi-codegen-postprocess rewrite` rewrites **only** generated chi route patterns for wildcard path parameters:
    - `/{repositoryName}` → `/{repositoryName:*}`
    - `/{taskArn}` → `/{taskArn:*}`
    - `/{path}` → `/{path:*}`
@@ -94,13 +120,13 @@ The generated chi wrappers bind path/query parameters best-effort via the checke
 
 ## Linting the bundle
 
-`make openapi-lint` lints `pkg/proxy/api/openapi.yaml` with a pinned Redocly CLI (`@redocly/cli@2.93.0`, invoked via `npx --yes` so no global install is needed). It exits non-zero on **errors only**; warnings do not fail the build.
+`make openapi-lint` lints `pkg/api/openapi.yaml` with a pinned Redocly CLI (`@redocly/cli@2.93.0`, invoked via `npx --yes` so no global install is needed). It exits non-zero on **errors only**; warnings do not fail the build.
 
 Lint uses the repo-root `redocly.yaml`, which extends Redocly's `recommended` ruleset and turns off two non-actionable rules: `operation-4xx-response` (generic 4xx responses are enforced by handlers, not the spec) and `no-server-example.com` (local-dev `localhost` server URL). The current baseline is **0 errors, 0 warnings**; keep it there. The pinned version keeps local and CI results reproducible; first run needs network access for `npx` to fetch the package.
 
 ## Allowlist policy
 
-`pkg/proxy/api/parity_allowlist.yaml` records pre-existing, accepted drift so the migration can land before every service is cleaned up. The list is a debt ledger, **not** a suppression mechanism.
+`pkg/api/parity_allowlist.yaml` records pre-existing, accepted drift so the migration can land before every service is cleaned up. The list is a debt ledger, **not** a suppression mechanism.
 
 Entry shape:
 
@@ -128,14 +154,14 @@ Rules enforced by `make spec-parity`:
 
 ## CI
 
-`.github/workflows/test.yml` runs a required `spec-parity` job with four gates: `make spec-parity`, bundle freshness (`make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml`), `make gen-api-check`, and `make openapi-lint` (checkout, Go 1.26, Node 24, `go mod download` in `pkg/proxy` first). It runs in parallel with lint and unit tests — no `needs` — but is **not redundant**: the unit job excludes `pkg/proxy/api` + `cmd/openapi-bundle`, so bundle freshness, generated-code freshness and lint are separate critical guards. The lint gate fails on any Redocly error; the spec is kept at a 0-warning baseline. `make gen-api-check` fails when `pkg/proxy/internal/api/v1` is stale. Only the `e2e` job lists `spec-parity` in its `needs` (alongside lint/unit), so parity, generated-code freshness and lint all block E2E on drift.
+`.github/workflows/test.yml` runs a required `spec-parity` job with four gates: `make spec-parity`, bundle freshness (`make openapi && git diff --exit-code pkg/api/openapi.yaml`), `make gen-api-check`, and `make openapi-lint` (checkout, Go 1.26, Node 24, `go mod download` in `pkg/proxy` first). It runs in parallel with lint and unit tests — no `needs` — but is **not redundant**: the unit job only runs `pkg/proxy/internal/...` (excluding `/mocks` and `/api/v1`), so `pkg/api` spec/parity/bundler tests, bundle freshness, generated-code freshness and lint are separate critical guards. The lint gate fails on any Redocly error; the spec is kept at a 0-warning baseline. `make gen-api-check` fails when `pkg/proxy/internal/api/v1` is stale. Only the `e2e` job lists `spec-parity` in its `needs` (alongside lint/unit), so parity, generated-code freshness and lint all block E2E on drift.
 
 ## Optional pre-push hook
 
 `make hooks` installs the project Git hook by setting `core.hooksPath` to `.githooks` (opt-in — never installed automatically, so developer config is untouched until you run it). The `.githooks/pre-push` hook:
 
 1. Runs `make openapi` to regenerate the bundle.
-2. If regeneration changes `pkg/proxy/api/openapi.yaml`, fails with a message telling you to run `make openapi`, commit the updated bundle, and retry. It does **not** auto-commit.
+2. If regeneration changes `pkg/api/openapi.yaml`, fails with a message telling you to run `make openapi`, commit the updated bundle, and retry. It does **not** auto-commit.
 3. Runs `make openapi-lint`.
 
 It does not run the full test suite. To undo, unset the config: `git config --unset core.hooksPath`.
@@ -144,4 +170,4 @@ It does not run the full test suite. To undo, unset the config: `git config --un
 
 ## Roadmap
 
-The Go side is now contract-first: the chi route table, models, client and embedded spec are generated from the bundle and guarded by parity plus a freshness check. Remaining work is the TypeScript client (`openapi-typescript`), spec versioning and serving the spec at runtime.
+The Go side is now contract-first: the chi route table, models, client and embedded spec are generated from the bundle and guarded by parity plus a freshness check. The UI renders the committed bundle in-app at `/#/api-docs` (`OpenApiViewer` using bundled Redoc, no `/openapi.yaml` endpoint). Remaining work is the TypeScript client (`openapi-typescript`) and spec versioning.

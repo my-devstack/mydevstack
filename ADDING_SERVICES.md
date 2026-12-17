@@ -4,7 +4,7 @@ This guide provides a complete workflow for adding a new AWS service to MyDevSta
 
 ## Prerequisites
 
-1. **Contract**: OpenAPI spec defines service HTTP surface (`pkg/proxy/api/services/<service>.yaml`)
+1. **Contract**: OpenAPI spec defines service HTTP surface (`pkg/api/services/<service>.yaml`)
 2. **API Client**: Exists or needs to be created in `pkg/ui/src/api/services/<service>.ts`
 3. **Environment**: FloCi or LocalStack running on port 4566 for testing
 
@@ -16,8 +16,8 @@ This guide provides a complete workflow for adding a new AWS service to MyDevSta
 
 Backend is contract-first — routes generated from spec, no manual route tables.
 
-1. **Spec** — add `pkg/proxy/api/services/<service>.yaml` with paths, schemas, unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema. New file? Add it under `services:` in `pkg/proxy/api/openapi.definitions.yaml` and declare a top-level tag. Wildcard routes handled only in generated postprocess (ECR `repositoryName`, ECS `taskArn`, SSM `path`); add wildcard slash tests if endpoint uses one.
-2. **Bundle + lint** — `make openapi` (bundle → `pkg/proxy/api/openapi.yaml`) then `make openapi-lint` (keep 0 errors / 0 warnings).
+1. **Spec** — add `pkg/api/services/<service>.yaml` with paths, schemas, unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema. New file? Add it under `services:` in `pkg/api/openapi.definitions.yaml` and declare a top-level tag. Wildcard routes handled only in generated postprocess (ECR `repositoryName`, ECS `taskArn`, SSM `path`); add wildcard slash tests if endpoint uses one.
+2. **Bundle + lint** — `make openapi` (bundle → `pkg/api/openapi.yaml`) then `make openapi-lint` (keep 0 errors / 0 warnings).
 3. **Generate** — `make gen-api` → `pkg/proxy/internal/api/v1/v1.go` (pinned oapi-codegen v2.7.1; types/client/embedded spec/chi server). Never hand-edit bundle or generated file.
 4. **Handler** — implement `pkg/proxy/internal/adapters/http/<service>.go` (body/query parsing, response contract) + AWS adapter `pkg/proxy/internal/adapters/aws/<service>.go`.
 5. **Adapter** — add generated `ServerInterface` method in `pkg/proxy/internal/adapters/http/server_adapter.go` delegating to handler. No manual route registration; `application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes`.
@@ -33,7 +33,7 @@ make spec-parity
 make lint-proxy
 ```
 
-Commit both `pkg/proxy/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`; never add a parity allowlist entry for new code.
+Commit both `pkg/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`; never add a parity allowlist entry for new code.
 
 ---
 
@@ -569,9 +569,9 @@ cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 
 | Layer | File | Description |
 |-------|------|-------------|
-| **Contract** | `pkg/proxy/api/services/<service>.yaml` | OpenAPI source of truth (paths, schemas, operationId, tags) |
-| **Contract** | `pkg/proxy/api/openapi.definitions.yaml` | Entry doc: top-level tags + `services:` list |
-| **Contract** | `pkg/proxy/api/openapi.yaml` | Generated bundle — never hand-edit |
+| **Contract** | `pkg/api/services/<service>.yaml` | OpenAPI source of truth (paths, schemas, operationId, tags) |
+| **Contract** | `pkg/api/openapi.definitions.yaml` | Entry doc: top-level tags + `services:` list |
+| **Contract** | `pkg/api/openapi.yaml` | Generated bundle — never hand-edit |
 | **Generated** | `pkg/proxy/internal/api/v1/v1.go` | Generated chi server/types/client — never hand-edit |
 | **Backend** | `pkg/proxy/internal/adapters/http/server_adapter.go` | Generated `ServerInterface` → handler delegation |
 | **Backend** | `pkg/proxy/internal/adapters/http/<service>.go` | HTTP handler |
@@ -599,7 +599,7 @@ cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 
 ```bash
 # OpenAPI contract (run from repo root)
-make openapi          # bundle sources → pkg/proxy/api/openapi.yaml
+make openapi          # bundle sources → pkg/api/openapi.yaml
 make openapi-lint     # Redocly lint (redocly.yaml; 0 errors/0 warnings)
 make gen-api          # regenerate pkg/proxy/internal/api/v1/v1.go
 make gen-api-check    # fail if generated package stale

@@ -8,7 +8,7 @@ import { APIError } from '../client'
 
 const api = PROXY_BACKEND.replace(/\/$/, '')
 
-// Types (matching the OpenAPI spec in pkg/proxy/api/services/cognito.yaml)
+// Types (matching the OpenAPI spec in pkg/api/services/cognito.yaml)
 export interface CognitoUserPool {
   Id: string
   Name: string
