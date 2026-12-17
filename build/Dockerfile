@@ -24,6 +24,7 @@ WORKDIR /build/ui
 RUN npm install -g pnpm
 WORKDIR /build/ui/pkg/ui
 COPY ./pkg/ui/. .
+COPY ./pkg/api/openapi.yaml /build/ui/pkg/api/openapi.yaml
 RUN pnpm install --frozen-lockfile && pnpm run build
 
 # Stage 3: Final image
