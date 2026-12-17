@@ -8,7 +8,7 @@ import { APIError } from '../client'
 
 const api = PROXY_BACKEND.replace(/\/$/, '')
 
-// Types (matching the OpenAPI spec in pkg/proxy/api/services/ecs.yaml)
+// Types (matching the OpenAPI spec in pkg/api/services/ecs.yaml)
 export interface ECSCluster {
   ClusterArn?: string
   ClusterName?: string

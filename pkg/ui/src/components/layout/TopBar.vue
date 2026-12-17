@@ -19,6 +19,10 @@ const pageTitle = computed(() => {
   return title || 'MyDevStack'
 })
 
+const isApiDocsActive = computed(() => (
+  typeof route.path === 'string' && route.path.startsWith('/api-docs')
+))
+
 const isEmulatorMode = computed(() => {
   return settingsStore.emulator === 'MINISTACK'
 })
@@ -257,6 +261,33 @@ async function handleRegionChange() {
           />
         </svg>
       </button>
+
+      <!-- Backend Proxy API Docs -->
+      <router-link
+        to="/api-docs"
+        class="p-2 rounded-lg transition-colors"
+        :class="isApiDocsActive
+          ? (settingsStore.darkMode ? 'bg-dark-border text-primary-400' : 'bg-light-border text-primary-600')
+          : (settingsStore.darkMode ? 'hover:bg-dark-border text-dark-muted' : 'hover:bg-light-border text-light-muted')"
+        title="Backend Proxy API Docs"
+        aria-label="Backend Proxy API Docs"
+        data-testid="api-docs-link"
+      >
+        <svg
+          class="w-5 h-5"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
+          />
+        </svg>
+      </router-link>
 
       <!-- About -->
       <button

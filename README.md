@@ -85,11 +85,11 @@ Vue UI (pkg/ui) → Go proxy (pkg/proxy, chi router, hex arch) → AWS emulator 
 Proxy is contract-first: HTTP surface comes from a spec, not hand-written route tables.
 
 ```
-pkg/proxy/api/services/*.yaml   # per-service paths + schemas (source of truth)
-  + pkg/proxy/api/openapi.definitions.yaml  # info, servers, tags, ordered services list
+pkg/api/services/*.yaml   # per-service paths + schemas (source of truth)
+  + pkg/api/openapi.definitions.yaml  # info, servers, tags, ordered services list
        │ make openapi (bundle)
        ▼
-pkg/proxy/api/openapi.yaml      # generated bundle — never hand-edit
+pkg/api/openapi.yaml      # generated bundle — never hand-edit
        │ make gen-api (pinned oapi-codegen v2.7.1)
        ▼
 pkg/proxy/internal/api/v1/v1.go # generated: types, client, embedded spec, chi server
@@ -98,7 +98,7 @@ pkg/proxy/internal/api/v1/v1.go # generated: types, client, embedded spec, chi s
 pkg/proxy/internal/adapters/http/server_adapter.go  # generated ServerInterface → handlers
 ```
 
-`application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes` — no manual route registration. `make spec-parity` + `make gen-api-check` guard drift. Full guide: [`docs/openapi.md`](docs/openapi.md).
+`application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes` — no manual route registration. `make spec-parity` + `make gen-api-check` guard drift. The browser UI renders the same committed bundle at [`http://localhost:3000/#/api-docs`](http://localhost:3000/#/api-docs) (API docs icon in the top bar next to **About**, tooltip **Backend Proxy API Docs**; offline Redoc, no `/openapi.yaml` endpoint). Full guide: [`docs/openapi.md`](docs/openapi.md).
 
 ---
 
@@ -113,16 +113,21 @@ mydevstack/
 │   └── openapi-codegen-postprocess/  # prepare/rewrite steps for gen-api
 ├── redocly.yaml             # OpenAPI lint config
 ├── pkg/
+│   ├── api/                # OpenAPI contract package (domain-neutral)
+│   │   ├── cmd/openapi-bundle/  # Bundler command + tests
+│   │   ├── common/         # Shared schemas + parameters
+│   │   ├── services/       # Per-service path/schema specs (source of truth)
+│   │   ├── openapi.definitions.yaml
+│   │   ├── oapi-codegen.yaml
+│   │   ├── parity_allowlist.yaml
+│   │   ├── *_test.go       # Spec contract, codegen readiness, parity tests
+│   │   └── openapi.yaml    # Generated bundle — never hand-edit
 │   ├── proxy/              # Go backend API proxy
-│   │   ├── api/            # OpenAPI sources + generated bundle
-│   │   │   ├── services/   # Per-service path/schema specs (source of truth)
-│   │   │   ├── openapi.definitions.yaml
-│   │   │   └── openapi.yaml # Generated bundle — never hand-edit
-│   │   ├── cmd/            # Entry points (server, openapi-bundle)
+│   │   ├── cmd/            # Entry point (server)
 │   │   ├── internal/
 │   │   │   ├── adapters/   # HTTP + AWS adapters (hexagonal)
 │   │   │   ├── api/v1/     # Generated Go API (types/client/chi server) — never hand-edit
-│   │   │   ├── application/
+│   │   │   ├── application/  # BuildRouter + route snapshot testdata
 │   │   │   └── ports/
 │   │   └── mocks/          # Generated mocks
 │   ├── ui/                 # Vue 3 frontend
@@ -143,7 +148,7 @@ MyDevStack runs against local AWS emulators (LocalStack, FloCi, MiniStack). Whic
 
 Backend is contract-first — every endpoint starts in the OpenAPI spec:
 
-1. Edit/add `pkg/proxy/api/services/<service>.yaml` (path, method, `operationId`, declared tag, 2xx response schema). New service file? Add it under `services:` in `openapi.definitions.yaml` and declare a top-level tag.
+1. Edit/add `pkg/api/services/<service>.yaml` (path, method, `operationId`, declared tag, 2xx response schema). New service file? Add it under `services:` in `openapi.definitions.yaml` and declare a top-level tag.
 2. `make openapi` — bundle sources into `openapi.yaml`.
 3. `make openapi-lint` — Redocly lint (0 errors / 0 warnings baseline).
 4. `make gen-api` — regenerate `internal/api/v1/v1.go` (pinned oapi-codegen v2.7.1). Never hand-edit the bundle or generated file.

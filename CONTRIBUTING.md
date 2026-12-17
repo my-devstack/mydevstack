@@ -127,9 +127,9 @@ cd pkg/test && pnpm exec playwright test e2e/services/iam.spec.ts
 
 ### OpenAPI endpoint workflow (backend changes)
 
-Proxy HTTP surface is generated from the spec. Never hand-edit `pkg/proxy/api/openapi.yaml` or `pkg/proxy/internal/api/v1/v1.go`.
+Proxy HTTP surface is generated from the spec. Never hand-edit `pkg/api/openapi.yaml` or `pkg/proxy/internal/api/v1/v1.go`.
 
-1. Edit/add `pkg/proxy/api/services/<service>.yaml` — path, method, unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema, path param names matching routes. New service file? Add under `services:` in `openapi.definitions.yaml` + declare a top-level tag.
+1. Edit/add `pkg/api/services/<service>.yaml` — path, method, unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema, path param names matching routes. New service file? Add under `services:` in `openapi.definitions.yaml` + declare a top-level tag.
 2. `make openapi` → `make openapi-lint` (keep 0 errors / 0 warnings).
 3. `make gen-api` (pinned oapi-codegen v2.7.1; types/client/embedded spec/chi server).
 4. Implement handler in `internal/adapters/http/<service>.go`; add the generated `ServerInterface` method in `internal/adapters/http/server_adapter.go` delegating to it. No manual route registration — `application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes`.

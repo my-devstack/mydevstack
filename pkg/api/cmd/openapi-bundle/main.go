@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 )
 
-const apiDir = "pkg/proxy/api"
+const apiDir = "pkg/api"
 
 func main() {
 	entry := filepath.Join(apiDir, "openapi.definitions.yaml")

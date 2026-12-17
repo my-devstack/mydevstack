@@ -10,14 +10,14 @@ import (
 	"testing"
 )
 
-// apiDirPath resolves pkg/proxy/api regardless of the test's working directory.
+// apiDirPath resolves pkg/api regardless of the test's working directory.
 func apiDirPath(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("cannot determine test file location")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "api")
+	return filepath.Join(filepath.Dir(file), "..", "..")
 }
 
 // TestServiceFilesListed verifies every services/*.yaml file is listed in
@@ -129,7 +129,7 @@ func TestBundleDeterministic(t *testing.T) {
 	}
 }
 
-// TestBundleMatchesCommitted verifies pkg/proxy/api/openapi.yaml is up to date
+// TestBundleMatchesCommitted verifies pkg/api/openapi.yaml is up to date
 // with the multi-file sources (run `make openapi` after editing service YAML).
 func TestBundleMatchesCommitted(t *testing.T) {
 	dir := apiDirPath(t)
@@ -142,7 +142,7 @@ func TestBundleMatchesCommitted(t *testing.T) {
 		t.Fatalf("read committed openapi.yaml: %v", err)
 	}
 	if !bytes.Equal(got, want) {
-		t.Fatalf("pkg/proxy/api/openapi.yaml is stale: run `make openapi` (bundled %d bytes, committed %d bytes)", len(got), len(want))
+		t.Fatalf("pkg/api/openapi.yaml is stale: run `make openapi` (bundled %d bytes, committed %d bytes)", len(got), len(want))
 	}
 }
 

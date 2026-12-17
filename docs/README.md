@@ -12,7 +12,7 @@ Welcome. Start with the quickstart, then browse the reference pages below.
 - [Upgrade](./upgrade.md) — binary + Docker upgrade/rollback, post-upgrade checks.
 - [Troubleshooting](./troubleshooting.md) — ports, CORS, emulator, read-only mode, `/health`.
 - [Development](./development.md) — build, lint, test, E2E, from-source workflow.
-- [OpenAPI contract → generated chi router](./openapi.md) — source-of-truth spec, codegen + `ServerInterface`, endpoint workflow, parity/freshness gates, allowlist policy.
+- [OpenAPI contract → generated chi router](./openapi.md) — source-of-truth spec, in-app Redoc viewer at `/#/api-docs` (top-bar API docs icon), codegen + `ServerInterface`, endpoint workflow, parity/freshness gates, allowlist policy.
 
 ## Examples
 

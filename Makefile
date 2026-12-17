@@ -27,7 +27,7 @@ help:
 	@echo "  make test-e2e  - Run E2E tests on UI"
 	@echo "  make mockery - Generate mocks for proxy"
 	@echo "  make openapi-lint - Lint bundled OpenAPI spec (errors fail, warnings do not)"
-	@echo "  make gen-api - Regenerate pkg/proxy/internal/api/v1 from pkg/proxy/api/openapi.yaml (pinned oapi-codegen $(OAPI_CODEGEN_VERSION))"
+	@echo "  make gen-api - Regenerate pkg/proxy/internal/api/v1 from pkg/api/openapi.yaml (pinned oapi-codegen $(OAPI_CODEGEN_VERSION))"
 	@echo "  make gen-api-check - Regenerate generated API package and fail if stale"
 	@echo "  make hooks   - Install opt-in Git hooks (.githooks/pre-push)"
 
@@ -83,18 +83,18 @@ unit-coverage: unit ## Runs unit tests and generates a html coverage report
 	go tool cover -html=.testCoverage.txt -o unit.html
 
 openapi-bundle: ## Bundle multi-file OpenAPI spec into single self-contained YAML
-	go run ./pkg/proxy/cmd/openapi-bundle
+	go run ./pkg/api/cmd/openapi-bundle
 
 openapi: openapi-bundle ## Alias for openapi-bundle
 
 openapi-lint: ## Lint bundled OpenAPI spec with pinned Redocly CLI (errors fail; warnings do not)
-	npx --yes @redocly/cli@2.93.0 lint pkg/proxy/api/openapi.yaml --config redocly.yaml --max-problems=5000
+	npx --yes @redocly/cli@2.93.0 lint pkg/api/openapi.yaml --config redocly.yaml --max-problems=5000
 
 gen-api: ## Regenerate Go API package from bundled OpenAPI spec (pinned oapi-codegen)
 	@tmp=$$(mktemp); \
 	trap 'rm -f "$$tmp"' 0 1 2 3 15; \
-	go run ./scripts/openapi-codegen-postprocess prepare pkg/proxy/api/openapi.yaml "$$tmp" && \
-	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) -config pkg/proxy/api/oapi-codegen.yaml "$$tmp" && \
+	go run ./scripts/openapi-codegen-postprocess prepare pkg/api/openapi.yaml "$$tmp" && \
+	go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION) -config pkg/api/oapi-codegen.yaml "$$tmp" && \
 	go run ./scripts/openapi-codegen-postprocess rewrite pkg/proxy/internal/api/v1/v1.go
 
 gen-api-check: ## Fail if committed generated API package is stale
@@ -110,4 +110,4 @@ hooks: ## Install opt-in Git hooks (core.hooksPath=.githooks)
 	@echo "Git hooks installed from .githooks (core.hooksPath=.githooks)"
 
 spec-parity: ## Run OpenAPI<->chi router parity + bundler completeness tests
-	go test ./pkg/proxy/api/... ./pkg/proxy/cmd/openapi-bundle/... -count=1 -v
+	go test ./pkg/api/... ./pkg/proxy/internal/application/... -count=1 -v

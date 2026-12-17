@@ -15,7 +15,7 @@
 | Layer | Dir | Tech |
 |-------|-----|------|
 | Backend | `pkg/proxy/` | Go 1.26, chi, AWS SDK v2, hexagonal arch |
-| Contract/OpenAPI | `pkg/proxy/api/` sources + generated `openapi.yaml`, generated Go `pkg/proxy/internal/api/v1/` | Multi-file YAML → bundle → pinned oapi-codegen v2.7.1 → generated chi router + `ServerInterface` |
+| Contract/OpenAPI | `pkg/api/` sources + generated `openapi.yaml`, generated Go `pkg/proxy/internal/api/v1/` | Multi-file YAML → bundle → pinned oapi-codegen v2.7.1 → generated chi router + `ServerInterface` |
 | Frontend | `pkg/ui/` | Vue 3 Composition API + `<script setup>`, TypeScript, Pinia, Vite, TailwindCSS |
 | E2E | `pkg/test/` | Playwright (separate npm project) |
 | Entrypoints | `pkg/proxy/cmd/server/main.go` (Go), `pkg/ui/src/main.ts` (Vue) |
@@ -51,7 +51,7 @@ cd pkg/test && pnpm exec playwright test e2e/services/foo.spec.ts
 cd pkg/test && pnpm exec playwright test e2e/services/foo.spec.ts -g "navigate"
 
 # OpenAPI contract (run from repo root)
-make openapi          # bundle pkg/proxy/api sources → openapi.yaml
+make openapi          # bundle pkg/api sources → openapi.yaml
 make openapi-lint     # Redocly lint (redocly.yaml; 0 errors/0 warnings baseline)
 make gen-api          # regenerate pkg/proxy/internal/api/v1/v1.go (pinned oapi-codegen v2.7.1)
 make gen-api-check    # fail if generated Go API package stale
@@ -88,14 +88,14 @@ pnpm run build-storybook
 
 ## OpenAPI contract-first (MANDATORY)
 
-Proxy HTTP surface generated from spec. Never hand-edit `pkg/proxy/api/openapi.yaml` or `pkg/proxy/internal/api/v1/v1.go`. Endpoint procedure:
+Proxy HTTP surface generated from spec. Never hand-edit `pkg/api/openapi.yaml` or `pkg/proxy/internal/api/v1/v1.go`. Endpoint procedure:
 
-1. **Spec** — edit `pkg/proxy/api/services/<service>.yaml`. New file? Add under `services:` in `openapi.definitions.yaml` + declare top-level tag. Operation needs unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema, path param names matching routes. Wildcard routes handled only in generated postprocess for ECR `repositoryName`, ECS `taskArn`, SSM `path`.
+1. **Spec** — edit `pkg/api/services/<service>.yaml`. New file? Add under `services:` in `openapi.definitions.yaml` + declare top-level tag. Operation needs unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema, path param names matching routes. Wildcard routes handled only in generated postprocess for ECR `repositoryName`, ECS `taskArn`, SSM `path`.
 2. **Bundle + lint** — `make openapi` then `make openapi-lint` (config `redocly.yaml`; keep 0 errors / 0 warnings).
 3. **Generate** — `make gen-api` (pinned oapi-codegen v2.7.1; runs prepare/postprocess). Generated package excluded from lint + coverage; determinism checked by `make gen-api-check`.
 4. **Implement** — handler in `internal/adapters/http/<service>.go`; add generated `ServerInterface` method in `internal/adapters/http/server_adapter.go` delegating to existing handler (preserve response/body behavior). No manual route registration; `application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes`.
 5. **Tests** — unit/integration (Dev only; no E2E). Add wildcard slash tests if endpoint uses wildcard; route snapshot only if intentional route set change.
-6. **Gates (mandatory)** — `make gen-api-check`, `make spec-parity`, `make openapi-lint`, `go test ./pkg/proxy/... -count=1`, `make lint-proxy`. Commit both `pkg/proxy/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`. Never add parity allowlist entries for new code.
+6. **Gates (mandatory)** — `make gen-api-check`, `make spec-parity`, `make openapi-lint`, `go test ./pkg/proxy/... -count=1`, `make lint-proxy`. Commit both `pkg/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`. Never add parity allowlist entries for new code.
 7. **Optional pre-push** — `make hooks`.
 
 ## Vue Conventions
@@ -176,7 +176,7 @@ Rules learned from the apigateway view/edit cycle. Lead owns the plan, scope bou
 
 Full workflow in `ADDING_SERVICES.md` (16-18 files per service). Backend/contract first:
 
-1. Spec: `pkg/proxy/api/services/<service>.yaml` + `openapi.definitions.yaml` (tag + `services:` entry)
+1. Spec: `pkg/api/services/<service>.yaml` + `openapi.definitions.yaml` (tag + `services:` entry)
 2. `make openapi` (bundle) → `make openapi-lint` → `make gen-api`
 3. Handler: `internal/adapters/http/<service>.go` + generated `ServerInterface` method in `server_adapter.go` (no manual route registration)
 4. Backend unit/integration tests + gates (`make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`); commit bundle + `v1.go`
@@ -198,8 +198,8 @@ Frontend:
 
 - Go 1.26, Node 24; `pnpm install --frozen-lockfile` for all installs
 - Jobs: `lint-proxy`, `lint-ui`, `test-ui`, `test-proxy`, `spec-parity`, `doc-links`, `e2e`.
-- `spec-parity` job runs: `make spec-parity`, bundle freshness (`make openapi && git diff --exit-code pkg/proxy/api/openapi.yaml`), `make gen-api-check`, `make openapi-lint`. Runs in parallel with lint/unit (no `needs`); only `e2e` lists it in `needs`.
-- **spec-parity stays REQUIRED — not redundant**: unit job excludes `pkg/proxy/api` + `cmd/openapi-bundle`, so bundle freshness, generated-code freshness and lint are separate critical guards. E2E needs all jobs incl spec-parity.
+- `spec-parity` job runs: `make spec-parity`, bundle freshness (`make openapi && git diff --exit-code pkg/api/openapi.yaml`), `make gen-api-check`, `make openapi-lint`. Runs in parallel with lint/unit (no `needs`); only `e2e` lists it in `needs`.
+- **spec-parity stays REQUIRED — not redundant**: unit job only covers `pkg/proxy/internal/...` (excluding `/mocks` and `/api/v1`), so `pkg/api` spec/parity/bundler tests, bundle freshness, generated-code freshness and lint are separate critical guards. E2E needs all jobs incl spec-parity.
 - E2E needs Floci container on `:4566` with OpenSearch + MSK mocks enabled
 - Release: tag `v*` triggers multi-platform Go binary build + Docker image push (`build/Dockerfile`) + GitHub Release with changelog
 

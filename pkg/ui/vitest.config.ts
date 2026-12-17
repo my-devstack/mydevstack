@@ -10,7 +10,14 @@ export default defineConfig({
   plugins: [vue()],
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src')
+      '@': resolve(__dirname, 'src'),
+      '@openapi?raw': `${resolve(__dirname, '../api/openapi.yaml')}?raw`,
+      '@openapi': resolve(__dirname, '../api/openapi.yaml')
+    }
+  },
+  server: {
+    fs: {
+      allow: [resolve(__dirname), resolve(__dirname, '../api')]
     }
   },
   test: {

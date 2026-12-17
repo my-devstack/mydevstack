@@ -7,6 +7,13 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/Dashboard.vue'),
     meta: { title: 'Dashboard', icon: 'home' },
   },
+  // API Docs
+  {
+    path: '/api-docs',
+    name: 'ApiDocs',
+    component: () => import('@/views/ApiDocs.vue'),
+    meta: { title: 'API Docs', icon: 'document' },
+  },
   // S3
   {
     path: '/services/s3',

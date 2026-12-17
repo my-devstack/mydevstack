@@ -44,6 +44,30 @@ describe('Router', () => {
     expect(routeNames).toContain('Dashboard')
   })
 
+  it('has a lazy ApiDocs route at /api-docs', () => {
+    const apiDocs = router.getRoutes().find((r) => r.name === 'ApiDocs')
+    expect(apiDocs).toBeDefined()
+    expect(apiDocs?.path).toBe('/api-docs')
+    expect(apiDocs?.meta?.title).toBe('API Docs')
+    expect(apiDocs?.meta?.icon).toBe('document')
+    expect(typeof apiDocs?.components?.default).toBe('function')
+  })
+
+  it('resolves /api-docs by name and path', () => {
+    const byName = router.resolve({ name: 'ApiDocs' })
+    expect(byName.path).toBe('/api-docs')
+    expect(byName.meta.title).toBe('API Docs')
+
+    const byPath = router.resolve('/api-docs')
+    expect(byPath.name).toBe('ApiDocs')
+  })
+
+  it('sets document title for ApiDocs route', async () => {
+    await router.push('/api-docs')
+    expect(document.title).toBe('API Docs - MyDevStack')
+    await router.push('/')
+  })
+
   it('has all service routes', () => {
     const routeNames = router.getRoutes().map((r) => r.name)
     for (const name of serviceRouteNames) {

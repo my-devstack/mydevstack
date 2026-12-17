@@ -5,15 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.18.0] - 2026-12-17
 
 ### Added
-- **OpenAPI as source of truth** (B-12) — Go API package generated from bundled OpenAPI spec with pinned `oapi-codegen`; generated handlers wired into the chi router via `server_adapter.go`, replacing hand-written per-service route registration; new `gen-api` / `gen-api-check` Makefile targets plus CI staleness check
+- **OpenAPI as source of truth** (B-12) — Go API package (`pkg/proxy/internal/api/v1/v1.go`) generated from bundled spec with pinned `oapi-codegen` v2.7.1; generated handlers wired into chi router via `server_adapter.go`, replacing hand-written per-service route registration; `gen-api` / `gen-api-check` Makefile targets plus CI staleness check
 - **Wildcard route handling** — generated chi-compatible wildcard path adapter (`wildcard_path.go`) with tests, preserving `{param:*}` routes defined in the spec
+- **Shared contract package** — OpenAPI sources, generated bundle, and bundler moved to `pkg/api/` (`pkg/api/cmd/openapi-bundle`); spec↔router parity checked against backend route snapshot; contract-first workflow documented in `docs/openapi.md` and `AGENTS.md`
+- **In-app API docs** (B-10) — `/#/api-docs` view renders bundled spec via locally bundled Redoc standalone, lazy-loaded with light/dark styling; topbar link added
+- **S3 version browsing** (B-20) — `GET /s3/buckets/{bucket}/versions` endpoint and UI version-history list (`S3VersionsList`) with unit, integration, and E2E tests
+- **Agent guidance** (B-11/B-19) — new `AGENTS.md` with repo map, conventions, gates, and delegation rules; docs aligned with `pkg/api` layout
 
 ### Changed
-- **OpenAPI warning burn-down** (B-18) — removed 25 unused component schemas; added `redocly.yaml` disabling non-actionable `operation-4xx-response` and `no-server-example.com` rules; lint now 0 warnings; regenerated bundle and `v1.go`
-- **Coverage excludes generated API** — generated `v1.go` excluded from Go coverage and lint (generated file, not hand-written code)
+- **OpenAPI warning burn-down** (B-18) — removed 25 unused component schemas; added `redocly.yaml` disabling non-actionable `operation-4xx-response` and `no-server-example.com` rules; lint baseline 0 errors / 0 warnings; regenerated bundle and `v1.go`
+- **Coverage excludes generated API** — generated `v1.go` excluded from Go coverage and lint (generated file, not hand-written code); coverage 93.4%
+- **OpenAPI spec version** — bumped to `1.18.0`
+- **Docs contract-first workflow** (B-19) — `README.md`, `CONTRIBUTING.md`, `ADDING_SERVICES.md`, `docs/openapi.md`, `docs/development.md`, and `AGENTS.md` describe spec → bundle → lint → generate → implement → gates procedure
+- **CI spec-parity gate** — `spec-parity` job documented as REQUIRED: bundle freshness, `make gen-api-check`, spec parity, and lint; unit job excludes `pkg/api` and generated API package
+
+### Fixed
+- **Redoc in-app viewer** (B-10) — path-isolated Redoc routing keeps hash route `/#/api-docs` working instead of 404; Redoc standalone bundled from npm package, CDN logo/request removed
+- **S3 versioned bucket delete** (B-21) — `DELETE /s3/buckets/{bucket}` purges objects, versions, and delete markers before deletion, avoiding `BucketNotEmpty`
+
+### Breaking
+- `DELETE /s3/buckets/{bucket}` now always purges all objects, object versions, and delete markers before deleting the bucket (B-21, user-approved); previously failed with `BucketNotEmpty` on versioned buckets. Callers needing to retain data must remove contents explicitly first.
 
 ## [1.17.1] - 2026-12-16
 

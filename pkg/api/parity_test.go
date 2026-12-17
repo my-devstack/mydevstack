@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// TestOpenAPIRouterParity enforces bidirectional parity between the chi router
-// (built through application.BuildRouter, the same seam production uses) and
-// pkg/proxy/api/openapi.yaml.
+// TestOpenAPIRouterParity enforces bidirectional parity between the BE chi
+// router route snapshot (pkg/proxy/internal/application/testdata/route_snapshot.txt,
+// asserted equal to BuildRouter output by TestBuildRouterSnapshot) and
+// pkg/api/openapi.yaml.
 //
 // Every router route must map to a spec operation and vice versa:
 //   - method lowercase
