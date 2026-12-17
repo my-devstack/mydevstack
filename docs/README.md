@@ -12,7 +12,7 @@ Welcome. Start with the quickstart, then browse the reference pages below.
 - [Upgrade](./upgrade.md) — binary + Docker upgrade/rollback, post-upgrade checks.
 - [Troubleshooting](./troubleshooting.md) — ports, CORS, emulator, read-only mode, `/health`.
 - [Development](./development.md) — build, lint, test, E2E, from-source workflow.
-- [OpenAPI ↔ chi parity](./openapi.md) — spec conventions, adding an endpoint, bundle regeneration, allowlist policy.
+- [OpenAPI contract → generated chi router](./openapi.md) — source-of-truth spec, codegen + `ServerInterface`, endpoint workflow, parity/freshness gates, allowlist policy.
 
 ## Examples
 

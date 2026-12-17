@@ -29,11 +29,16 @@ mydevstack/
 │   └── docker-compose/     # Ready-made Compose stacks (LocalStack, FloCi, MiniStack)
 ├── pkg/
 │   ├── proxy/              # Go backend (hexagonal architecture)
+│   │   ├── api/            # OpenAPI sources + generated bundle
+│   │   │   ├── services/       # Per-service path/schema specs (source of truth)
+│   │   │   ├── openapi.definitions.yaml
+│   │   │   └── openapi.yaml    # Generated bundle — never hand-edit
 │   │   ├── cmd/server/     # Entry point
 │   │   ├── internal/
 │   │   │   ├── adapters/aws/   # AWS SDK adapters
-│   │   │   ├── adapters/http/  # HTTP handlers
-│   │   │   ├── application/    # ProxyService, middleware
+│   │   │   ├── adapters/http/  # HTTP handlers + server_adapter.go
+│   │   │   ├── api/v1/         # Generated Go API (types/client/chi server) — never hand-edit
+│   │   │   ├── application/    # ProxyService, BuildRouter, middleware
 │   │   │   ├── config/         # YAML + env loader
 │   │   │   ├── ports/          # Interfaces (S3Port, ...)
 │   │   │   └── service/        # Domain services
@@ -94,15 +99,19 @@ make dist        # Vue dist only
 
 | Suite | Command | Needs emulator? | Notes |
 |---|---|---|---|
-| Go unit + integration | `make test` or `make unit` | No | Excludes `mocks/`. `make unit` runs `go mod tidy` first. |
+| Go unit + integration | `make test` or `make unit` | No | Excludes `mocks/` + `api/v1`. `make unit` runs `go mod tidy` first. |
 | Go unit + coverage HTML | `make unit-coverage` | No | Output: `unit.html`. |
+| OpenAPI bundle | `make openapi` | No | Bundles `pkg/proxy/api` sources → `openapi.yaml`; never hand-edit bundle. See [`openapi.md`](./openapi.md). |
+| OpenAPI lint | `make openapi-lint` | No | Redocly (`redocly.yaml`); keep 0 errors / 0 warnings. |
+| Go API generation | `make gen-api` | No | Regenerates `pkg/proxy/internal/api/v1/v1.go` (pinned oapi-codegen v2.7.1); never hand-edit. |
+| Generated API freshness | `make gen-api-check` | No | Regenerates and fails if committed `v1.go` stale. |
 | OpenAPI ↔ chi parity | `make spec-parity` | No | Router/spec parity, allowlist validation, bundler completeness + determinism. See [`openapi.md`](./openapi.md). |
 | Vue unit + integration | `pnpm run test:run` from `pkg/ui` | No | Vitest. Single file: `pnpm exec vitest run src/api/services/s3.test.ts`. |
 | E2E (Playwright) | `make test-e2e` | **Yes** (`:4566`) | Needs proxy on `:8081` + UI on `:3000` + emulator on `:4566`. |
 | E2E single spec | `cd pkg/test && pnpm exec playwright test e2e/services/s3.spec.ts` | Yes | |
 | E2E single test | `cd pkg/test && pnpm exec playwright test e2e/services/s3.spec.ts -g "create bucket"` | Yes | |
 
-E2E tests live in `pkg/test`, **not** `pkg/ui/e2e`. They import from `./fixtures.js` (not `@playwright/test`) and use hash routing (`/#/services/<service>`). `PROXY_URL` overrides the default `http://localhost:8081`.
+E2E tests live in `pkg/test`. They import from `./fixtures.js` (not `@playwright/test`) and use hash routing (`/#/services/<service>`). `PROXY_URL` overrides the default `http://localhost:8081`.
 
 ## Lint and format
 
@@ -136,6 +145,7 @@ Every new component should ship with Default / Loading / Empty / Error stories.
 ## Conventions
 
 - **Go**: hexagonal architecture — interfaces in `internal/ports/`, adapters in `internal/adapters/{aws,http}/`, application layer in `internal/application/`, manual DI in `bootstrap/wire.go`. Interface names end in `Port` or `er` (`S3Port`, `Reader`). Errors wrapped with `%w`. Table-driven tests.
+- **Contract-first**: proxy HTTP surface generated from `pkg/proxy/api` specs → bundle → `pkg/proxy/internal/api/v1`; handlers implement generated `ServerInterface` in `server_adapter.go`. No manual route tables. See [`openapi.md`](./openapi.md).
 - **Vue**: Composition API with `<script setup lang="ts">` + TypeScript (required). `defineProps<Props>()` + `defineEmits<{...}>()`. Props are never mutated directly — emit `update:modelValue`. Barrel exports (`index.ts`) per component folder. Pinia stores in `src/stores/`. Hash routing (`createWebHashHistory`).
 - **Path alias**: `@/` → `pkg/ui/src`.
 - **API client**: `pkg/ui/src/api/client.ts` wraps axios with mock SigV4 signing for local dev. Backend origin resolved per [Configuration § UI backend resolution](./configuration.md#ui-backend-resolution).
@@ -156,8 +166,8 @@ See [`upgrade.md`](./upgrade.md) for the upgrade and rollback procedures.
 - [ ] `make lint` clean.
 - [ ] `make test` green (Go unit + integration).
 - [ ] `pnpm run test:run` green from `pkg/ui`.
-- [ ] Changed `pkg/proxy/api/services/*.yaml`? Ran `make openapi` and committed the regenerated `pkg/proxy/api/openapi.yaml`. CI runs `git diff --exit-code pkg/proxy/api/openapi.yaml` to enforce determinism — never hand-edit the bundle. The GET contract is guarded by `pkg/proxy/api/spec_contract_test.go`.
-- [ ] Added or changed a route? Updated both the spec and the router per [`openapi.md`](./openapi.md), ran `make spec-parity`, and did **not** add a new `pkg/proxy/api/parity_allowlist.yaml` entry (`reason` + `issue` + `expires`; list only shrinks, stale/expired entries fail CI).
+- [ ] Changed `pkg/proxy/api/services/*.yaml`? Ran `make openapi`, `make openapi-lint`, `make gen-api`; committed regenerated `pkg/proxy/api/openapi.yaml` **and** `pkg/proxy/internal/api/v1/v1.go`. CI enforces bundle determinism via `git diff --exit-code` and generated freshness via `make gen-api-check` — never hand-edit bundle or generated file. GET contract guarded by `pkg/proxy/api/spec_contract_test.go`.
+- [ ] Added or changed an endpoint? Declared spec first (operationId, tag, 2xx response schema, matching path params) per [`openapi.md`](./openapi.md); added the generated `ServerInterface` method in `internal/adapters/http/server_adapter.go` delegating to the handler — **no manual route table** (`BuildRouter` mounts generated routes via `RegisterGeneratedRoutes`). Ran `make gen-api-check` and `make spec-parity`; did **not** add a new `pkg/proxy/api/parity_allowlist.yaml` entry (`reason` + `issue` + `expires`; list only shrinks, stale/expired entries fail CI).
 - [ ] New AWS service? Followed [`ADDING_SERVICES.md`](../ADDING_SERVICES.md) end-to-end (API client + composable + components + Storybook + view + route + sidebar + E2E).
 - [ ] New component? Stories for Default / Loading / Empty / Error.
 - [ ] Changed an interface in `internal/ports/`? Ran `make mockery`.

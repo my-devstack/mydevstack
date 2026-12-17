@@ -8,8 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **OpenAPI as source of truth** (B-12) — Go API package generated from bundled OpenAPI spec with pinned `oapi-codegen`; generated handlers wired into the chi router via `server_adapter.go`, replacing hand-written per-service route registration; new `gen-api` / `gen-api-check` Makefile targets plus CI staleness check
+- **Wildcard route handling** — generated chi-compatible wildcard path adapter (`wildcard_path.go`) with tests, preserving `{param:*}` routes defined in the spec
+
+### Changed
+- **OpenAPI warning burn-down** (B-18) — removed 25 unused component schemas; added `redocly.yaml` disabling non-actionable `operation-4xx-response` and `no-server-example.com` rules; lint now 0 warnings; regenerated bundle and `v1.go`
+- **Coverage excludes generated API** — generated `v1.go` excluded from Go coverage and lint (generated file, not hand-written code)
+
+## [1.17.1] - 2026-12-16
+
+### Added
 - **OpenAPI↔chi parity foundation** (B-02) — shared `BuildRouter` seam (`internal/application`) used by production and tests; bidirectional router/spec parity test; `pkg/proxy/api/parity_allowlist.yaml` (empty; policy: list only shrinks, stale/expired entries fail); bundler completeness + duplicate guards; `make spec-parity` target and `spec-parity` CI job; codegen-readiness warnings; new parity guide at `docs/openapi.md`
 - **CI doc link check** (B-08) — dependency-free `scripts/check-doc-links.mjs` validates markdown relative links and GitHub-style heading anchors across `docs/`; new `doc-links` CI job in `.github/workflows/test.yml`
+- **OpenAPI lint gate** (B-17) — `make openapi-lint` (pinned Redocly CLI; errors fail, warnings do not) added to CI plus opt-in `.githooks/pre-push` hook (`make hooks`) that regenerates the bundle, fails on a stale/uncommitted `pkg/proxy/api/openapi.yaml`, then lints before push
 
 ### Changed
 - **Spec/router alignment** (B-03) — ECS spec-only unimplemented endpoints removed; API Gateway `GET` single route documented; SSM parameter routes `{path:*}` normalized; parity allowlist burned down to empty
@@ -18,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dependency bumps since 1.17.0
 - Playwright upgraded for Ubuntu 26.04 runners
 - Docs fixes — Vite proxy path list and Secrets Manager config path corrected; `docs/openapi.md` linked from README and development guide (B-02)
+
+### Fixed
+- **Bundled OpenAPI generation** (B-16) — fixed common-file `$ref` rewrite/merge into internal bundle pointers; added self-contained-bundle validation and bundler tests (`bundle_test.go`); regenerated `pkg/proxy/api/openapi.yaml` and service specs
 
 ### Removed
 - **Deprecated POST read twins** (B-01) — 11 legacy POST paths removed after one release of deprecation:
