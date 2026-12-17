@@ -308,4 +308,18 @@ components:
       schema: { type: string, enum: [url] }
       description: Encoding type for keys
 
+    KeyMarkerQuery:
+      name: keyMarker
+      in: query
+      required: false
+      schema: { type: string }
+      description: Specifies the key to start with when listing object versions
+
+    VersionIdMarkerQuery:
+      name: versionIdMarker
+      in: query
+      required: false
+      schema: { type: string }
+      description: Specifies the object version ID to start with when listing object versions
+
 

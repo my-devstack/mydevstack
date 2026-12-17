@@ -36,6 +36,7 @@ import {
   headBucket,
   listObjects,
   listObjectsV2,
+  listObjectVersions,
   getObject,
   putObject,
   deleteObject,
@@ -340,6 +341,113 @@ describe('S3 Service', () => {
       const result = await listObjectsV2('my-bucket', { prefix: 'test/' })
       expect(result.objects).toEqual([])
       expect(mockFetch.mock.calls[0][0]).toContain('/s3/buckets/my-bucket/objects?prefix=test%2F')
+    })
+  })
+
+  describe('listObjectVersions', () => {
+    it('returns normalized versions, delete markers and common prefixes', async () => {
+      mockFetch.mockResolvedValue(mockResponse({
+        Name: 'my-bucket',
+        IsTruncated: true,
+        NextKeyMarker: 'next-key',
+        NextVersionIdMarker: 'next-version',
+        Versions: [
+          {
+            Key: 'a.txt',
+            VersionId: 'v2',
+            IsLatest: true,
+            LastModified: '2024-01-02T00:00:00Z',
+            ETag: '"etag2"',
+            Size: 512,
+            StorageClass: 'STANDARD',
+            Owner: { DisplayName: 'me', ID: '1' },
+          },
+          {
+            Key: 'a.txt',
+            VersionId: 'v1',
+            IsLatest: false,
+            LastModified: '2024-01-01T00:00:00Z',
+            ETag: '"etag1"',
+            Size: 100,
+          },
+        ],
+        DeleteMarkers: [
+          { Key: 'b.txt', VersionId: 'dm1', IsLatest: true, LastModified: '2024-01-03T00:00:00Z' },
+        ],
+        CommonPrefixes: [{ Prefix: 'folder/' }],
+      }))
+
+      const result = await listObjectVersions('my-bucket')
+
+      expect(mockFetch.mock.calls[0][0]).toBe('http://127.0.0.1:8081/s3/buckets/my-bucket/versions')
+      expect(mockFetch.mock.calls[0][1].method).toBe('GET')
+      expect(result.versions).toHaveLength(2)
+      expect(result.versions[0]).toEqual({
+        Key: 'a.txt',
+        VersionId: 'v2',
+        IsLatest: true,
+        LastModified: '2024-01-02T00:00:00Z',
+        ETag: '"etag2"',
+        Size: 512,
+        StorageClass: 'STANDARD',
+        Owner: { DisplayName: 'me', ID: '1' },
+      })
+      expect(result.versions[1].VersionId).toBe('v1')
+      expect(result.versions[1].IsLatest).toBe(false)
+      expect(result.versions[1].StorageClass).toBe('STANDARD')
+      expect(result.deleteMarkers).toEqual([
+        { Key: 'b.txt', VersionId: 'dm1', IsLatest: true, LastModified: '2024-01-03T00:00:00Z' },
+      ])
+      expect(result.commonPrefixes).toEqual(['folder/'])
+      expect(result.isTruncated).toBe(true)
+      expect(result.nextKeyMarker).toBe('next-key')
+      expect(result.nextVersionIdMarker).toBe('next-version')
+    })
+
+    it('handles null lists and missing fields', async () => {
+      mockFetch.mockResolvedValue(mockResponse({
+        Name: 'my-bucket',
+        Versions: null,
+        DeleteMarkers: null,
+        CommonPrefixes: null,
+        IsTruncated: false,
+      }))
+      const result = await listObjectVersions('my-bucket')
+      expect(result.versions).toEqual([])
+      expect(result.deleteMarkers).toEqual([])
+      expect(result.commonPrefixes).toEqual([])
+      expect(result.isTruncated).toBe(false)
+      expect(result.nextKeyMarker).toBeUndefined()
+      expect(result.nextVersionIdMarker).toBeUndefined()
+    })
+
+    it('passes query params', async () => {
+      mockFetch.mockResolvedValue(mockResponse({}))
+      await listObjectVersions('my-bucket', {
+        prefix: 'folder/',
+        delimiter: '/',
+        keyMarker: 'k1',
+        versionIdMarker: 'v1',
+        maxKeys: 25,
+      })
+      const url = mockFetch.mock.calls[0][0] as string
+      expect(url).toContain('/s3/buckets/my-bucket/versions?')
+      expect(url).toContain('prefix=folder%2F')
+      expect(url).toContain('delimiter=%2F')
+      expect(url).toContain('keyMarker=k1')
+      expect(url).toContain('versionIdMarker=v1')
+      expect(url).toContain('maxKeys=25')
+    })
+
+    it('encodes bucket name in path', async () => {
+      mockFetch.mockResolvedValue(mockResponse({}))
+      await listObjectVersions('my bucket')
+      expect(mockFetch.mock.calls[0][0]).toBe('http://127.0.0.1:8081/s3/buckets/my%20bucket/versions')
+    })
+
+    it('throws APIError on error response', async () => {
+      mockFetch.mockResolvedValue(mockResponse({ error: 'boom' }, 500))
+      await expect(listObjectVersions('my-bucket')).rejects.toThrow(/S3 GET \/s3\/buckets\/my-bucket\/versions failed/)
     })
   })
 

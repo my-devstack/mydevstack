@@ -8,6 +8,7 @@ import * as lambdaApi from '@/api/services/lambda'
 vi.mock('@/api/services/s3', () => ({
   listBuckets: vi.fn(),
   listObjects: vi.fn(),
+  listObjectVersions: vi.fn(),
   createBucket: vi.fn(),
   deleteBucket: vi.fn(),
   deleteObject: vi.fn(),
@@ -1087,6 +1088,250 @@ describe('useS3', () => {
       expect(s3Api.deleteObject).not.toHaveBeenCalled()
       expect(result.deleted).toBe(0)
       expect(result.failed).toBe(0)
+    })
+  })
+
+  describe('object versions', () => {
+    const makeResponse = (overrides: Record<string, any> = {}) => ({
+      versions: [
+        {
+          Key: 'a.txt',
+          VersionId: 'v2',
+          IsLatest: true,
+          LastModified: '2024-01-02T00:00:00Z',
+          ETag: 'etag',
+          Size: 10,
+          StorageClass: 'STANDARD',
+        },
+      ],
+      deleteMarkers: [],
+      commonPrefixes: [],
+      isTruncated: false,
+      ...overrides,
+    })
+
+    it('loads versions with current prefix and folders delimiter', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse())
+      const { loadObjectVersions, versions, versionsLoading, versionsError } = useS3()
+
+      await loadObjectVersions('test-bucket', { prefix: 'folder/' })
+
+      expect(s3Api.listObjectVersions).toHaveBeenCalledWith('test-bucket', {
+        prefix: 'folder/',
+        delimiter: '/',
+      })
+      expect(versions.value).toHaveLength(1)
+      expect(versions.value[0].VersionId).toBe('v2')
+      expect(versionsLoading.value).toBe(false)
+      expect(versionsError.value).toBeNull()
+    })
+
+    it('omits delimiter in all view mode', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse())
+      const { loadObjectVersions, setViewMode } = useS3()
+      vi.mocked(s3Api.listObjects).mockResolvedValue({ objects: [], prefixes: [] })
+      await setViewMode('all')
+
+      await loadObjectVersions('test-bucket')
+
+      expect(s3Api.listObjectVersions).toHaveBeenCalledWith('test-bucket', {
+        prefix: '',
+        delimiter: undefined,
+      })
+    })
+
+    it('sets delete markers, prefixes and truncation state', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse({
+        deleteMarkers: [{ Key: 'b.txt', VersionId: 'dm1', IsLatest: true, LastModified: '2024-01-03T00:00:00Z' }],
+        commonPrefixes: ['dir/'],
+        isTruncated: true,
+        nextKeyMarker: 'k2',
+        nextVersionIdMarker: 'v2',
+      }))
+      const { loadObjectVersions, deleteMarkers, versionPrefixes, versionsIsTruncated, versionsHasNext } = useS3()
+
+      await loadObjectVersions('test-bucket')
+
+      expect(deleteMarkers.value).toHaveLength(1)
+      expect(deleteMarkers.value[0].VersionId).toBe('dm1')
+      expect(versionPrefixes.value).toEqual(['dir/'])
+      expect(versionsIsTruncated.value).toBe(true)
+      expect(versionsHasNext.value).toBe(true)
+    })
+
+    it('sets error state on API failure', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockRejectedValue(new Error('boom'))
+      const { loadObjectVersions, versions, versionsError } = useS3()
+
+      await loadObjectVersions('test-bucket')
+
+      expect(versionsError.value).toBe('boom')
+      expect(versions.value).toEqual([])
+      expect(mockToast.error).toHaveBeenCalledWith('Failed to load object versions: boom')
+    })
+
+    it('paginates forward and backward using marker cursor stack', async () => {
+      vi.mocked(s3Api.listObjectVersions)
+        .mockResolvedValueOnce(makeResponse({ isTruncated: true, nextKeyMarker: 'k2', nextVersionIdMarker: 'v2' }))
+        .mockResolvedValueOnce(makeResponse({
+          versions: [{ Key: 'b.txt', VersionId: 'v3', IsLatest: true, LastModified: '', ETag: '', Size: 1, StorageClass: 'STANDARD' }],
+          isTruncated: false,
+        }))
+        .mockResolvedValueOnce(makeResponse())
+
+      const { loadObjectVersions, loadNextVersionsPage, loadPreviousVersionsPage, versionsPage, versionsHasPrevious, versionsHasNext } = useS3()
+
+      await loadObjectVersions('test-bucket', { prefix: 'p/' })
+      expect(versionsPage.value).toBe(1)
+      expect(versionsHasPrevious.value).toBe(false)
+      expect(versionsHasNext.value).toBe(true)
+
+      await loadNextVersionsPage()
+      expect(s3Api.listObjectVersions).toHaveBeenNthCalledWith(2, 'test-bucket', {
+        prefix: 'p/',
+        delimiter: '/',
+        keyMarker: 'k2',
+        versionIdMarker: 'v2',
+      })
+      expect(versionsPage.value).toBe(2)
+      expect(versionsHasPrevious.value).toBe(true)
+      expect(versionsHasNext.value).toBe(false)
+
+      await loadPreviousVersionsPage()
+      expect(s3Api.listObjectVersions).toHaveBeenNthCalledWith(3, 'test-bucket', {
+        prefix: 'p/',
+        delimiter: '/',
+      })
+      expect(versionsPage.value).toBe(1)
+    })
+
+    it('does not go to next page when not truncated', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse())
+      const { loadObjectVersions, loadNextVersionsPage } = useS3()
+
+      await loadObjectVersions('test-bucket')
+      await loadNextVersionsPage()
+
+      expect(s3Api.listObjectVersions).toHaveBeenCalledTimes(1)
+    })
+
+    it('requires both next markers to consider another page', async () => {
+      vi.mocked(s3Api.listObjectVersions)
+        .mockResolvedValueOnce(makeResponse({ isTruncated: true, nextVersionIdMarker: 'v2' }))
+        .mockResolvedValueOnce(makeResponse({ isTruncated: true, nextKeyMarker: 'k2' }))
+      const first = useS3()
+      await first.loadObjectVersions('test-bucket')
+      expect(first.versionsHasNext.value).toBe(false)
+
+      const second = useS3()
+      await second.loadObjectVersions('test-bucket')
+      expect(second.versionsHasNext.value).toBe(false)
+
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValueOnce(makeResponse({
+        isTruncated: true,
+        nextKeyMarker: 'k2',
+        nextVersionIdMarker: 'v2',
+      }))
+      const third = useS3()
+      await third.loadObjectVersions('test-bucket')
+      expect(third.versionsHasNext.value).toBe(true)
+    })
+
+    it('ignores next and previous page requests while a page fetch is in flight', async () => {
+      let resolvePending: ((value: any) => void) | undefined
+      vi.mocked(s3Api.listObjectVersions)
+        .mockResolvedValueOnce(makeResponse({ isTruncated: true, nextKeyMarker: 'k2', nextVersionIdMarker: 'v2' }))
+        .mockImplementationOnce(() => new Promise((resolve) => { resolvePending = resolve }))
+        .mockResolvedValue(makeResponse())
+
+      const { loadObjectVersions, loadNextVersionsPage, loadPreviousVersionsPage, versionsLoading, versionsPage, versionsHasPrevious } = useS3()
+
+      await loadObjectVersions('test-bucket')
+      const pending = loadNextVersionsPage()
+      expect(versionsLoading.value).toBe(true)
+      expect(versionsPage.value).toBe(2)
+
+      // Rapid double-click: second next must be ignored
+      await loadNextVersionsPage()
+      // Previous while loading must be ignored too
+      await loadPreviousVersionsPage()
+      expect(s3Api.listObjectVersions).toHaveBeenCalledTimes(2)
+      expect(versionsPage.value).toBe(2)
+
+      resolvePending!(makeResponse())
+      await pending
+
+      expect(versionsLoading.value).toBe(false)
+      expect(versionsPage.value).toBe(2)
+      expect(versionsHasPrevious.value).toBe(true)
+    })
+
+    it('does not go to previous page on first page', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse())
+      const { loadObjectVersions, loadPreviousVersionsPage } = useS3()
+
+      await loadObjectVersions('test-bucket')
+      await loadPreviousVersionsPage()
+
+      expect(s3Api.listObjectVersions).toHaveBeenCalledTimes(1)
+    })
+
+    it('resets pagination on bucket or prefix change', async () => {
+      vi.mocked(s3Api.listObjectVersions)
+        .mockResolvedValueOnce(makeResponse({ isTruncated: true, nextKeyMarker: 'k2', nextVersionIdMarker: 'v2' }))
+        .mockResolvedValueOnce(makeResponse({ isTruncated: true, nextKeyMarker: 'k3', nextVersionIdMarker: 'v3' }))
+        .mockResolvedValueOnce(makeResponse())
+
+      const { loadObjectVersions, loadNextVersionsPage, versionsPage, versionsHasPrevious } = useS3()
+
+      await loadObjectVersions('bucket-a')
+      await loadNextVersionsPage()
+      expect(versionsPage.value).toBe(2)
+
+      await loadObjectVersions('bucket-b')
+      expect(versionsPage.value).toBe(1)
+      expect(versionsHasPrevious.value).toBe(false)
+      expect(s3Api.listObjectVersions).toHaveBeenNthCalledWith(3, 'bucket-b', {
+        prefix: '',
+        delimiter: '/',
+      })
+
+      // next page then prefix change resets too
+      await loadObjectVersions('bucket-a', { prefix: 'x/' })
+      expect(versionsPage.value).toBe(1)
+    })
+
+    it('accepts explicit markers as initial cursor', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse())
+      const { loadObjectVersions } = useS3()
+
+      await loadObjectVersions('test-bucket', { keyMarker: 'k9', versionIdMarker: 'v9' })
+
+      expect(s3Api.listObjectVersions).toHaveBeenCalledWith('test-bucket', {
+        prefix: '',
+        delimiter: '/',
+        keyMarker: 'k9',
+        versionIdMarker: 'v9',
+      })
+    })
+
+    it('resetVersions clears state', async () => {
+      vi.mocked(s3Api.listObjectVersions).mockResolvedValue(makeResponse({
+        deleteMarkers: [{ Key: 'b.txt', VersionId: 'dm1', IsLatest: true, LastModified: '' }],
+        commonPrefixes: ['dir/'],
+        isTruncated: true,
+        nextKeyMarker: 'k2',
+      }))
+      const { loadObjectVersions, resetVersions, versions, deleteMarkers, versionPrefixes, versionsIsTruncated, versionsPage } = useS3()
+
+      await loadObjectVersions('test-bucket')
+      resetVersions()
+
+      expect(versions.value).toEqual([])
+      expect(deleteMarkers.value).toEqual([])
+      expect(versionPrefixes.value).toEqual([])
+      expect(versionsIsTruncated.value).toBe(false)
+      expect(versionsPage.value).toBe(1)
     })
   })
 })

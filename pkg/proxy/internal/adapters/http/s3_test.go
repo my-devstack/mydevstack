@@ -273,6 +273,164 @@ func TestS3_PresignPutObject(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
+// S3 — listObjectVersions
+// ---------------------------------------------------------------------------
+
+func TestS3_ListObjectVersions(t *testing.T) {
+	t.Parallel()
+
+	t.Run("success with versions, delete markers, pagination and query forwarding", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		owner := &types.Owner{DisplayName: strPtr("owner"), ID: strPtr("id123")}
+		now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.MatchedBy(func(in *s3.ListObjectVersionsInput) bool {
+			return in != nil &&
+				in.Bucket != nil && *in.Bucket == "my-bucket" &&
+				in.Prefix != nil && *in.Prefix == "dir/" &&
+				in.Delimiter != nil && *in.Delimiter == "/" &&
+				in.KeyMarker != nil && *in.KeyMarker == "dir/key1" &&
+				in.VersionIdMarker != nil && *in.VersionIdMarker == "v1" &&
+				in.MaxKeys != nil && *in.MaxKeys == 50
+		})).Return(&s3.ListObjectVersionsOutput{
+			Name:                strPtr("my-bucket"),
+			Prefix:              strPtr("dir/"),
+			Delimiter:           strPtr("/"),
+			MaxKeys:             int32Ptr(50),
+			KeyMarker:           strPtr("dir/key1"),
+			VersionIdMarker:     strPtr("v1"),
+			IsTruncated:         boolPtr(true),
+			NextKeyMarker:       strPtr("dir/key2"),
+			NextVersionIdMarker: strPtr("v2"),
+			Versions: []types.ObjectVersion{
+				{
+					Key:          strPtr("dir/key1"),
+					VersionId:    strPtr("v1"),
+					IsLatest:     boolPtr(false),
+					LastModified: &now,
+					ETag:         strPtr(`"abc123"`),
+					Size:         int64Ptr(1024),
+					StorageClass: types.ObjectVersionStorageClassStandard,
+					Owner:        owner,
+				},
+			},
+			DeleteMarkers: []types.DeleteMarkerEntry{
+				{
+					Key:          strPtr("dir/deleted.txt"),
+					VersionId:    strPtr("v-dm"),
+					IsLatest:     boolPtr(true),
+					LastModified: &now,
+					Owner:        owner,
+				},
+			},
+			CommonPrefixes: []types.CommonPrefix{{Prefix: strPtr("dir/sub/")}},
+		}, nil)
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "GET", "/s3/buckets/my-bucket/versions?prefix=dir%2F&delimiter=/&keyMarker=dir/key1&versionIdMarker=v1&maxKeys=50", nil)
+		assert.Equal(t, http.StatusOK, w.Code)
+
+		var resp map[string]interface{}
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, "my-bucket", resp["Name"])
+		assert.Equal(t, "dir/", resp["Prefix"])
+		assert.Equal(t, "/", resp["Delimiter"])
+		assert.EqualValues(t, 50, resp["MaxKeys"])
+		assert.Equal(t, "dir/key1", resp["KeyMarker"])
+		assert.Equal(t, "v1", resp["VersionIdMarker"])
+		assert.Equal(t, true, resp["IsTruncated"])
+		assert.Equal(t, "dir/key2", resp["NextKeyMarker"])
+		assert.Equal(t, "v2", resp["NextVersionIdMarker"])
+
+		versions, ok := resp["Versions"].([]interface{})
+		assert.True(t, ok)
+		assert.Len(t, versions, 1)
+		v := versions[0].(map[string]interface{})
+		assert.Equal(t, "dir/key1", v["Key"])
+		assert.Equal(t, "v1", v["VersionId"])
+		assert.Equal(t, false, v["IsLatest"])
+		assert.Equal(t, "2026-01-02T03:04:05Z", v["LastModified"])
+		assert.Equal(t, `"abc123"`, v["ETag"])
+		assert.EqualValues(t, 1024, v["Size"])
+		assert.Equal(t, "STANDARD", v["StorageClass"])
+		ownerResp, ok := v["Owner"].(map[string]interface{})
+		assert.True(t, ok)
+		assert.Equal(t, "owner", ownerResp["DisplayName"])
+		assert.Equal(t, "id123", ownerResp["ID"])
+
+		markers, ok := resp["DeleteMarkers"].([]interface{})
+		assert.True(t, ok)
+		assert.Len(t, markers, 1)
+		dm := markers[0].(map[string]interface{})
+		assert.Equal(t, "dir/deleted.txt", dm["Key"])
+		assert.Equal(t, "v-dm", dm["VersionId"])
+		assert.Equal(t, true, dm["IsLatest"])
+		assert.Equal(t, "2026-01-02T03:04:05Z", dm["LastModified"])
+
+		prefixes, ok := resp["CommonPrefixes"].([]interface{})
+		assert.True(t, ok)
+		assert.Len(t, prefixes, 1)
+		assert.Equal(t, "dir/sub/", prefixes[0].(map[string]interface{})["Prefix"])
+	})
+
+	t.Run("empty bucket", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{}, nil)
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "GET", "/s3/buckets/empty-bucket/versions", nil)
+		assert.Equal(t, http.StatusOK, w.Code)
+
+		var resp map[string]interface{}
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, false, resp["IsTruncated"])
+		assert.Nil(t, resp["Versions"])
+		assert.Nil(t, resp["DeleteMarkers"])
+	})
+
+	t.Run("pointer safety with nil fields", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(&s3.ListObjectVersionsOutput{
+			Versions:      []types.ObjectVersion{{}},
+			DeleteMarkers: []types.DeleteMarkerEntry{{}},
+			CommonPrefixes: []types.CommonPrefix{{}},
+		}, nil)
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "GET", "/s3/buckets/b/versions", nil)
+		assert.Equal(t, http.StatusOK, w.Code)
+	})
+
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		svc := createMockSvc(t, nil)
+		mp := mockports.NewS3Port(t)
+		mp.EXPECT().ListObjectVersions(mock.Anything, mock.Anything).Return(nil, errors.New("list versions error"))
+		svc.EXPECT().S3().Return(mp)
+		versionSvc := createTestVersionService(t)
+		handler := NewProxyHandler(context.Background(), svc, versionSvc)
+		r := setupTestRouter(handler)
+		w := performRequest(r, "GET", "/s3/buckets/b/versions", nil)
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+
+		var resp map[string]interface{}
+		assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Contains(t, resp["error"], "Failed to list object versions")
+	})
+}
+
+// ---------------------------------------------------------------------------
 // S3 — getObject
 // ---------------------------------------------------------------------------
 
@@ -1248,3 +1406,5 @@ func strPtr(s string) *string { return &s }
 func boolPtr(b bool) *bool { return &b }
 
 func int64Ptr(i int64) *int64 { return &i }
+
+func int32Ptr(i int32) *int32 { return &i }

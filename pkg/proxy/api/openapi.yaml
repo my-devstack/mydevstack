@@ -107,6 +107,13 @@ components:
       required: true
       schema:
         type: string
+    KeyMarkerQuery:
+      description: Specifies the key to start with when listing object versions
+      in: query
+      name: keyMarker
+      required: false
+      schema:
+        type: string
     KeyPath:
       description: S3 object key (URL-encoded)
       example: path/to/file.txt
@@ -292,6 +299,13 @@ components:
       required: true
       schema:
         pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+        type: string
+    VersionIdMarkerQuery:
+      description: Specifies the object version ID to start with when listing object versions
+      in: query
+      name: versionIdMarker
+      required: false
+      schema:
         type: string
     VisibilityTimeoutQuery:
       description: Visibility timeout in seconds
@@ -10404,6 +10418,24 @@ components:
     S3DeleteBucketOutput:
       properties: {}
       type: object
+    S3DeleteMarkerEntry:
+      properties:
+        IsLatest:
+          description: Whether this delete marker is the latest version of the object
+          type: boolean
+        Key:
+          description: Name of the object key
+          type: string
+        LastModified:
+          description: Date and time when the delete marker was created
+          format: date-time
+          type: string
+        Owner:
+          $ref: '#/components/schemas/S3Owner'
+        VersionId:
+          description: Version ID of the delete marker
+          type: string
+      type: object
     S3DeleteObjectOutput:
       properties:
         DeleteMarker:
@@ -10727,6 +10759,54 @@ components:
           description: Prefix filter used in the request
           type: string
       type: object
+    S3ListObjectVersionsOutput:
+      properties:
+        CommonPrefixes:
+          items:
+            properties:
+              Prefix:
+                type: string
+            type: object
+          type: array
+        DeleteMarkers:
+          description: Delete markers in the bucket
+          items:
+            $ref: '#/components/schemas/S3DeleteMarkerEntry'
+          type: array
+        Delimiter:
+          description: Delimiter used for grouping keys
+          type: string
+        IsTruncated:
+          description: Whether more results are available
+          type: boolean
+        KeyMarker:
+          description: Key marker used in the request
+          type: string
+        MaxKeys:
+          description: Maximum number of keys returned
+          format: int32
+          type: integer
+        Name:
+          description: Name of the bucket
+          type: string
+        NextKeyMarker:
+          description: Key marker to use for the next page
+          type: string
+        NextVersionIdMarker:
+          description: Version ID marker to use for the next page
+          type: string
+        Prefix:
+          description: Prefix filter used in the request
+          type: string
+        VersionIdMarker:
+          description: Version ID marker used in the request
+          type: string
+        Versions:
+          description: Object versions in the bucket
+          items:
+            $ref: '#/components/schemas/S3ObjectVersion'
+          type: array
+      type: object
     S3ListObjectsV2Output:
       properties:
         CommonPrefixes:
@@ -10786,6 +10866,34 @@ components:
               type: object
           type: object
         Id:
+          type: string
+      type: object
+    S3ObjectVersion:
+      properties:
+        ETag:
+          description: Entity tag for the object version
+          type: string
+        IsLatest:
+          description: Whether this version is the latest version of the object
+          type: boolean
+        Key:
+          description: Name of the object key
+          type: string
+        LastModified:
+          description: Date and time when the object version was last modified
+          format: date-time
+          type: string
+        Owner:
+          $ref: '#/components/schemas/S3Owner'
+        Size:
+          description: Size in bytes of the object version
+          format: int64
+          type: integer
+        StorageClass:
+          description: Storage class of the object version
+          type: string
+        VersionId:
+          description: Version ID of the object
           type: string
       type: object
     S3Owner:
@@ -24015,6 +24123,42 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
           description: Internal server error
       summary: Set bucket versioning
+      tags:
+        - S3
+  /s3/buckets/{bucket}/versions:
+    get:
+      description: |
+        Returns metadata about all versions of the objects in the specified bucket,
+        including delete markers, with optional prefix/delimiter filtering and
+        cursor-based pagination via keyMarker and versionIdMarker.
+      operationId: listObjectVersions
+      parameters:
+        - $ref: '#/components/parameters/BucketPath'
+        - $ref: '#/components/parameters/PrefixQuery'
+        - $ref: '#/components/parameters/DelimiterQuery'
+        - $ref: '#/components/parameters/KeyMarkerQuery'
+        - $ref: '#/components/parameters/VersionIdMarkerQuery'
+        - $ref: '#/components/parameters/MaxKeysQuery'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/S3ListObjectVersionsOutput'
+          description: List of object versions
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request parameters
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: List object versions in bucket
       tags:
         - S3
   /secrets-manager/random-password:

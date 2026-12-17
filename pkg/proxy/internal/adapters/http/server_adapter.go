@@ -1121,6 +1121,10 @@ func (a *serverAdapter) ListObjectsV2(w http.ResponseWriter, r *http.Request, bu
 	a.h.listObjectsV2(w, r)
 }
 
+func (a *serverAdapter) ListObjectVersions(w http.ResponseWriter, r *http.Request, bucket apiv1.BucketPath, params apiv1.ListObjectVersionsParams) {
+	a.h.listObjectVersions(w, r)
+}
+
 func (a *serverAdapter) ListOriginAccessControls(w http.ResponseWriter, r *http.Request) {
 	a.h.cloudfrontListOriginAccessControls(w, r)
 }

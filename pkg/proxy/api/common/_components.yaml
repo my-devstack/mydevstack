@@ -108,6 +108,102 @@ components:
             properties:
               Prefix: { type: string }
 
+    S3ObjectVersion:
+      type: object
+      properties:
+        Key:
+          type: string
+          description: Name of the object key
+        VersionId:
+          type: string
+          description: Version ID of the object
+        IsLatest:
+          type: boolean
+          description: Whether this version is the latest version of the object
+        LastModified:
+          type: string
+          format: date-time
+          description: Date and time when the object version was last modified
+        ETag:
+          type: string
+          description: Entity tag for the object version
+        Size:
+          type: integer
+          format: int64
+          description: Size in bytes of the object version
+        StorageClass:
+          type: string
+          description: Storage class of the object version
+        Owner:
+          $ref: '#/components/schemas/S3Owner'
+
+    S3DeleteMarkerEntry:
+      type: object
+      properties:
+        Key:
+          type: string
+          description: Name of the object key
+        VersionId:
+          type: string
+          description: Version ID of the delete marker
+        IsLatest:
+          type: boolean
+          description: Whether this delete marker is the latest version of the object
+        LastModified:
+          type: string
+          format: date-time
+          description: Date and time when the delete marker was created
+        Owner:
+          $ref: '#/components/schemas/S3Owner'
+
+    S3ListObjectVersionsOutput:
+      type: object
+      properties:
+        Name:
+          type: string
+          description: Name of the bucket
+        Prefix:
+          type: string
+          description: Prefix filter used in the request
+        Delimiter:
+          type: string
+          description: Delimiter used for grouping keys
+        MaxKeys:
+          type: integer
+          format: int32
+          description: Maximum number of keys returned
+        KeyMarker:
+          type: string
+          description: Key marker used in the request
+        VersionIdMarker:
+          type: string
+          description: Version ID marker used in the request
+        IsTruncated:
+          type: boolean
+          description: Whether more results are available
+        NextKeyMarker:
+          type: string
+          description: Key marker to use for the next page
+        NextVersionIdMarker:
+          type: string
+          description: Version ID marker to use for the next page
+        Versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/S3ObjectVersion'
+          description: Object versions in the bucket
+        DeleteMarkers:
+          type: array
+          items:
+            $ref: '#/components/schemas/S3DeleteMarkerEntry'
+          description: Delete markers in the bucket
+        CommonPrefixes:
+          type: array
+          items:
+            type: object
+            properties:
+              Prefix: { type: string }
+
     LambdaInvokeResponse:
       type: object
       properties:

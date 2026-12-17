@@ -14,6 +14,7 @@ export {
   headBucket,
   listObjects,
   listObjectsV2,
+  listObjectVersions,
   putObject,
   getObject,
   headObject,

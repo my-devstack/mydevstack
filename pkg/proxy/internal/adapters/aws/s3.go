@@ -35,6 +35,10 @@ func (a *S3Adapter) ListObjectsV2(ctx context.Context, input *s3.ListObjectsV2In
 	return a.client.ListObjectsV2(ctx, input)
 }
 
+func (a *S3Adapter) ListObjectVersions(ctx context.Context, input *s3.ListObjectVersionsInput) (*s3.ListObjectVersionsOutput, error) {
+	return a.client.ListObjectVersions(ctx, input)
+}
+
 func (a *S3Adapter) GetObject(ctx context.Context, input *s3.GetObjectInput) (*s3.GetObjectOutput, error) {
 	return a.client.GetObject(ctx, input)
 }

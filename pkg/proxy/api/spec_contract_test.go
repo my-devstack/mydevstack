@@ -14,6 +14,7 @@ import (
 type specParam struct {
 	Name string `yaml:"name"`
 	In   string `yaml:"in"`
+	Ref  string `yaml:"$ref"`
 }
 
 // specOp is a single HTTP method operation.
@@ -34,6 +35,23 @@ type specPaths map[string]specMethods
 // specRoot is the top-level OpenAPI document.
 type specRoot struct {
 	Paths specPaths `yaml:"paths"`
+	Components struct {
+		Parameters map[string]specParam `yaml:"parameters"`
+	} `yaml:"components"`
+}
+
+// resolveParam resolves a $ref component parameter reference.
+func (r specRoot) resolveParam(p specParam) specParam {
+	if p.Ref == "" {
+		return p
+	}
+	const prefix = "#/components/parameters/"
+	if len(p.Ref) > len(prefix) && p.Ref[:len(prefix)] == prefix {
+		if resolved, ok := r.Components.Parameters[p.Ref[len(prefix):]]; ok {
+			return resolved
+		}
+	}
+	return p
 }
 
 // loadSpec reads openapi.yaml from the same directory as this test file.
@@ -59,9 +77,10 @@ func loadSpec(t *testing.T) specRoot {
 }
 
 // queryParamNames returns sorted query param names for an operation.
-func queryParamNames(op *specOp) []string {
+func queryParamNames(root specRoot, op *specOp) []string {
 	var names []string
 	for _, p := range op.Parameters {
+		p = root.resolveParam(p)
 		if p.In == "query" {
 			names = append(names, p.Name)
 		}
@@ -83,9 +102,10 @@ func stringSetEqual(a, b []string) bool {
 	return true
 }
 
-// getExpectations defines the 12 GET read-operation paths and their expected query params.
+// getExpectations defines the 13 GET read-operation paths and their expected query params.
 // The param lists must match exactly (case-sensitive, query params only).
 var getExpectations = map[string][]string{
+	"/s3/buckets/{bucket}/versions":                                   {"delimiter", "keyMarker", "maxKeys", "prefix", "versionIdMarker"},
 	"/dynamodb-streams/streams/{streamArn}/shards/{shardId}/iterator": {"shardIteratorType", "startingSequenceNumber", "startingTimestamp"},
 	"/dynamodb-streams/streams/{streamArn}/shards/{shardId}/records":  {"limit", "shardIterator"},
 	"/ecr/images/batch-get/{repositoryName}":                          {"acceptedMediaTypes", "imageDigests", "imageTags"},
@@ -100,7 +120,7 @@ var getExpectations = map[string][]string{
 	"/secrets-manager/random-password":                                {"excludeCharacters", "excludeLowercase", "excludeNumbers", "excludePunctuation", "excludeUppercase", "includeSpace", "passwordLength", "requireEachIncludedType"},
 }
 
-// TestGetReadOperations verifies each of the 12 GET paths has:
+// TestGetReadOperations verifies each of the 13 GET paths has:
 //   - a "get" method with non-empty operationId and summary
 //   - query parameter names matching the expected list exactly
 func TestGetReadOperations(t *testing.T) {
@@ -129,7 +149,7 @@ func TestGetReadOperations(t *testing.T) {
 			if get.Summary == "" {
 				t.Errorf("path %q GET: summary is empty", path)
 			}
-			got := queryParamNames(get)
+			got := queryParamNames(root, get)
 			want := getExpectations[path]
 			if !stringSetEqual(got, want) {
 				t.Errorf("path %q GET query params mismatch:\n  got:  %v\n  want: %v", path, got, want)
