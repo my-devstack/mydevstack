@@ -76,6 +76,32 @@ Full from-source workflow lives in [`docs/development.md`](docs/development.md).
 
 ---
 
+## Architecture
+
+```
+Vue UI (pkg/ui) → Go proxy (pkg/proxy, chi router, hex arch) → AWS emulator (:4566)
+```
+
+Proxy is contract-first: HTTP surface comes from a spec, not hand-written route tables.
+
+```
+pkg/proxy/api/services/*.yaml   # per-service paths + schemas (source of truth)
+  + pkg/proxy/api/openapi.definitions.yaml  # info, servers, tags, ordered services list
+       │ make openapi (bundle)
+       ▼
+pkg/proxy/api/openapi.yaml      # generated bundle — never hand-edit
+       │ make gen-api (pinned oapi-codegen v2.7.1)
+       ▼
+pkg/proxy/internal/api/v1/v1.go # generated: types, client, embedded spec, chi server
+       │ implemented by
+       ▼
+pkg/proxy/internal/adapters/http/server_adapter.go  # generated ServerInterface → handlers
+```
+
+`application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes` — no manual route registration. `make spec-parity` + `make gen-api-check` guard drift. Full guide: [`docs/openapi.md`](docs/openapi.md).
+
+---
+
 ## Project Structure
 
 ```
@@ -83,65 +109,49 @@ mydevstack/
 ├── .github/                 # GitHub workflows
 ├── docs/                    # Documentation
 ├── examples/                # Docker Compose examples
+├── scripts/
+│   └── openapi-codegen-postprocess/  # prepare/rewrite steps for gen-api
+├── redocly.yaml             # OpenAPI lint config
 ├── pkg/
 │   ├── proxy/              # Go backend API proxy
-│   │   ├── cmd/            # Entry points
-│   │   ├── internal/       # Business logic (hexagonal architecture)
+│   │   ├── api/            # OpenAPI sources + generated bundle
+│   │   │   ├── services/   # Per-service path/schema specs (source of truth)
+│   │   │   ├── openapi.definitions.yaml
+│   │   │   └── openapi.yaml # Generated bundle — never hand-edit
+│   │   ├── cmd/            # Entry points (server, openapi-bundle)
+│   │   ├── internal/
+│   │   │   ├── adapters/   # HTTP + AWS adapters (hexagonal)
+│   │   │   ├── api/v1/     # Generated Go API (types/client/chi server) — never hand-edit
+│   │   │   ├── application/
+│   │   │   └── ports/
 │   │   └── mocks/          # Generated mocks
 │   ├── ui/                 # Vue 3 frontend
-│   │   ├── src/
-│   │   │   ├── api/        # API clients
-│   │   │   ├── components/ # Vue components
-│   │   │   ├── composables/# Vue composables
-│   │   │   ├── stores/     # Pinia stores
-│   │   │   └── views/      # Page views
-│   │   └── package.json
+│   │   └── src/            # api/, components/, composables/, stores/, views/
 │   └── test/               # Playwright E2E tests
 └── .env.example
 ```
 
 ---
 
-## Supported AWS Services
+## Emulator support
 
-> **MiniStack note**: MSK and OpenSearch are not supported by MiniStack. The UI shows a warning banner and disables create actions when running on MiniStack.
-
-| Service | Status | Description |
-|---------|--------|-------------|
-| S3 | ✅ | Buckets, Objects, Presigned URLs, Lifecycle Rules |
-| Lambda | ✅ | Functions, Invocations, Event Source Mappings |
-| DynamoDB | ✅ | Tables, Items |
-| DynamoDB Streams | ✅ | Stream records, shards |
-| EC2 | ✅ | Instances, Key Pairs, Security Groups, Elastic IPs |
-| VPC | ✅ | VPCs, Subnets, Route Tables, Internet Gateways, NAT Gateways, Network ACLs, Flow Logs — also integrated as a cross-service selector in EC2, RDS, Lambda, ElastiCache, MSK, and OpenSearch views |
-| SQS | ✅ | Queues, Messages |
-| SNS | ✅ | Topics, Subscriptions, Publishing |
-| IAM | ✅ | Users, Roles, Groups, Policies |
-| KMS | ✅ | Keys, Encryption, Decryption |
-| Secrets Manager | ✅ | Secrets management |
-| SSM | ✅ | Parameter Store, SecureString |
-| API Gateway | ✅ | REST APIs, HTTP APIs, WebSocket APIs, Integrations, Authorizers, Invoke URLs |
-| Kinesis | ✅ | Streams, Shards, Records |
-| CloudFormation | ✅ | Stacks, Templates, Resources |
-| CloudWatch | ✅ | Metric Alarms, Logs, Dashboards |
-| Cognito | ✅ | User Pools, Groups, Users, Clients, Resource Servers, Tags, Test Login, Reset Password |
-| ElastiCache | ✅ | Redis Server Groups, Cache Nodes |
-| RDS | ✅ | Databases, Instances, Snapshots |
-| SES | ✅ | Emails, Templates, Send |
-| Step Functions | ✅ | State Machines, Executions |
-| OpenSearch | ✅ | Domains, Config (requires LocalStack or FloCi) |
-| MSK | ✅ | Clusters, Bootstrap Brokers (requires LocalStack or FloCi) |
-| ECS | ✅ | Clusters, Task Definitions, Tasks, Services |
-| ECR | ✅ | Repositories, Images, Authorization |
-| CloudFront | ✅ | Distributions, Origins, Behaviors (static content served from S3) |
-
-> **CloudFront on Floci**: static-content distributions require Floci to run with `FLOCI_SERVICES_CLOUDFRONT_DOMAIN_SUFFIX=cloudfront.localhost.floci.io` and `FLOCI_SERVICES_S3_GLOBAL_BUCKET_NAMESPACE=true`. Viewer URL pattern: `http://{distribution-id-lower}.cloudfront.localhost.floci.io:4566/<key>`.
+MyDevStack runs against local AWS emulators (LocalStack, FloCi, MiniStack). Which services work depends on the emulator — see [`docs/getting-started.md`](docs/getting-started.md) for setup.
 
 ---
 
-## Adding New AWS Services
+## Adding a new service / endpoint
 
-See [ADDING_SERVICES.md](ADDING_SERVICES.md) for detailed instructions.
+Backend is contract-first — every endpoint starts in the OpenAPI spec:
+
+1. Edit/add `pkg/proxy/api/services/<service>.yaml` (path, method, `operationId`, declared tag, 2xx response schema). New service file? Add it under `services:` in `openapi.definitions.yaml` and declare a top-level tag.
+2. `make openapi` — bundle sources into `openapi.yaml`.
+3. `make openapi-lint` — Redocly lint (0 errors / 0 warnings baseline).
+4. `make gen-api` — regenerate `internal/api/v1/v1.go` (pinned oapi-codegen v2.7.1). Never hand-edit the bundle or generated file.
+5. Implement handler in `internal/adapters/http/<service>.go`; add the generated `ServerInterface` method in `server_adapter.go` delegating to it. No manual route registration.
+6. Backend tests: unit/integration (`go test ./pkg/proxy/...`).
+7. Gates: `make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`. Commit both the bundle and `v1.go`.
+
+Frontend steps: [`ADDING_SERVICES.md`](ADDING_SERVICES.md). Full spec workflow: [`docs/openapi.md`](docs/openapi.md).
 
 ---
 

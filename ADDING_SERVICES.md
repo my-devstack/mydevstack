@@ -4,7 +4,7 @@ This guide provides a complete workflow for adding a new AWS service to MyDevSta
 
 ## Prerequisites
 
-1. **Backend**: Service already implemented in Go (`pkg/proxy/internal/adapters/`)
+1. **Contract**: OpenAPI spec defines service HTTP surface (`pkg/proxy/api/services/<service>.yaml`)
 2. **API Client**: Exists or needs to be created in `pkg/ui/src/api/services/<service>.ts`
 3. **Environment**: FloCi or LocalStack running on port 4566 for testing
 
@@ -12,26 +12,28 @@ This guide provides a complete workflow for adding a new AWS service to MyDevSta
 
 ## Complete Workflow
 
-### Phase 1: Backend (Go)
+### Phase 1: Backend + OpenAPI contract (Go)
 
-If the service doesn't exist in the backend, add it first:
+Backend is contract-first — routes generated from spec, no manual route tables.
 
-```
-pkg/proxy/internal/adapters/
-├── http/<service>.go    # HTTP handler (routing, request/response)
-├── aws/<service>.go      # AWS SDK adapter
-└── ...                   # Tests
-```
+1. **Spec** — add `pkg/proxy/api/services/<service>.yaml` with paths, schemas, unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema. New file? Add it under `services:` in `pkg/proxy/api/openapi.definitions.yaml` and declare a top-level tag. Wildcard routes handled only in generated postprocess (ECR `repositoryName`, ECS `taskArn`, SSM `path`); add wildcard slash tests if endpoint uses one.
+2. **Bundle + lint** — `make openapi` (bundle → `pkg/proxy/api/openapi.yaml`) then `make openapi-lint` (keep 0 errors / 0 warnings).
+3. **Generate** — `make gen-api` → `pkg/proxy/internal/api/v1/v1.go` (pinned oapi-codegen v2.7.1; types/client/embedded spec/chi server). Never hand-edit bundle or generated file.
+4. **Handler** — implement `pkg/proxy/internal/adapters/http/<service>.go` (body/query parsing, response contract) + AWS adapter `pkg/proxy/internal/adapters/aws/<service>.go`.
+5. **Adapter** — add generated `ServerInterface` method in `pkg/proxy/internal/adapters/http/server_adapter.go` delegating to handler. No manual route registration; `application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes`.
+6. **Tests** — unit tests in same package + integration with HTTP handler; mocks in `pkg/proxy/mocks/ports/`. No E2E (QA owns).
 
-**Backend requirements:**
-- Unit tests in same package
-- Integration with HTTP handler
-- Mock interfaces in `pkg/proxy/mocks/ports/`
-
-Run backend tests:
 ```bash
+make openapi
+make openapi-lint
+make gen-api
 go test ./pkg/proxy/...
+make gen-api-check
+make spec-parity
+make lint-proxy
 ```
+
+Commit both `pkg/proxy/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`; never add a parity allowlist entry for new code.
 
 ---
 
@@ -558,7 +560,7 @@ test.describe('<Service>', () => {
 ```bash
 make test-e2e
 # Or with specific service:
-cd pkg/regression-test && pnpm exec playwright test e2e/services/<service>.spec.ts
+cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 ```
 
 ---
@@ -567,6 +569,11 @@ cd pkg/regression-test && pnpm exec playwright test e2e/services/<service>.spec.
 
 | Layer | File | Description |
 |-------|------|-------------|
+| **Contract** | `pkg/proxy/api/services/<service>.yaml` | OpenAPI source of truth (paths, schemas, operationId, tags) |
+| **Contract** | `pkg/proxy/api/openapi.definitions.yaml` | Entry doc: top-level tags + `services:` list |
+| **Contract** | `pkg/proxy/api/openapi.yaml` | Generated bundle — never hand-edit |
+| **Generated** | `pkg/proxy/internal/api/v1/v1.go` | Generated chi server/types/client — never hand-edit |
+| **Backend** | `pkg/proxy/internal/adapters/http/server_adapter.go` | Generated `ServerInterface` → handler delegation |
 | **Backend** | `pkg/proxy/internal/adapters/http/<service>.go` | HTTP handler |
 | **Backend** | `pkg/proxy/internal/adapters/aws/<service>.go` | AWS adapter |
 | **Backend** | `pkg/proxy/internal/adapters/http/<service>_test.go` | Unit tests |
@@ -583,14 +590,21 @@ cd pkg/regression-test && pnpm exec playwright test e2e/services/<service>.spec.
 | **View** | `pkg/ui/src/views/services/<Service>.vue` | Page view |
 | **Router** | `pkg/ui/src/router/index.ts` | Route entry |
 | **Nav** | `pkg/ui/src/components/layout/Sidebar.vue` | Navigation |
-| **E2E** | `pkg/regression-test/e2e/services/<service>.spec.ts` | E2E tests |
-| **Total** | **16-18 files** | Per service |
+| **E2E** | `pkg/test/e2e/services/<service>.spec.ts` | E2E tests |
+| **Total** | **16-18 files + contract/generated** | Per service |
 
 ---
 
 ## Testing Commands
 
 ```bash
+# OpenAPI contract (run from repo root)
+make openapi          # bundle sources → pkg/proxy/api/openapi.yaml
+make openapi-lint     # Redocly lint (redocly.yaml; 0 errors/0 warnings)
+make gen-api          # regenerate pkg/proxy/internal/api/v1/v1.go
+make gen-api-check    # fail if generated package stale
+make spec-parity      # spec ↔ chi router parity + bundle completeness
+
 # Backend tests
 go test ./pkg/proxy/...
 
@@ -610,7 +624,7 @@ cd pkg/ui && pnpm run build-storybook
 make test-e2e
 
 # Specific E2E test
-cd pkg/regression-test && pnpm exec playwright test e2e/services/<service>.spec.ts
+cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 
 # Lint
 make lint

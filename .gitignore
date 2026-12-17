@@ -19,7 +19,6 @@ pkg/ui/test-coverage/
 config.yaml
 .env
 test-results/
-AGENTS.md
 plans/
 *storybook.log
 storybook-static

@@ -13,7 +13,7 @@ Thank you for your interest in contributing!
 ### Prerequisites
 
 - Go 1.26+
-- Node 20+
+- Node 24+
 - Docker 24.0+ (for running the application)
 - Docker Compose (for local development)
 
@@ -22,52 +22,43 @@ Thank you for your interest in contributing!
 ```
 mydevstack/
 ├── pkg/
-│   ├── proxy/          # Go backend (Gin, AWS SDK v2)
-│   │   ├── cmd/server  # Entry point
-│   │   └── internal/
-│   │       ├── adapters/    # AWS implementations
-│   │       └── ports/        # Interfaces
-│   └── ui/             # Vue 3 frontend
-│       ├── src/
-│       │   ├── api/services/    # API clients
-│       │   ├── components/      # Vue components
-│       │   ├── composables/     # Vue composables
-│       │   ├── views/           # Page views
-│       │   └── router/          # Vue Router
-│       └── e2e/             # Playwright E2E tests
-├── e2e/                # Service E2E tests
-└── Makefile            # Build & test commands
+│   ├── proxy/          # Go backend (chi, AWS SDK v2, hexagonal)
+│   │   ├── api/        # OpenAPI sources + generated bundle
+│   │   │   ├── services/   # Per-service specs (source of truth)
+│   │   │   ├── openapi.definitions.yaml
+│   │   │   └── openapi.yaml # Generated bundle — never hand-edit
+│   │   ├── cmd/server/ # Entry point
+│   │   ├── internal/
+│   │   │   ├── adapters/    # HTTP handlers + AWS adapters (incl. server_adapter.go)
+│   │   │   ├── api/v1/      # Generated chi server/types/client — never hand-edit
+│   │   │   ├── application/ # BuildRouter, ProxyService
+│   │   │   └── ports/       # Interfaces
+│   │   └── bootstrap/   # Manual DI wiring
+│   ├── ui/             # Vue 3 frontend
+│   │   └── src/
+│   │       ├── api/services/    # API clients
+│   │       ├── components/      # Vue components
+│   │       ├── composables/     # Vue composables
+│   │       ├── views/           # Page views
+│   │       └── router/          # Vue Router
+│   └── test/           # Playwright E2E (separate npm project)
+├── scripts/openapi-codegen-postprocess/  # gen-api prepare/rewrite steps
+├── redocly.yaml        # OpenAPI lint config
+└── Makefile            # Build, test, contract commands
 ```
 
-### Available Services
+### Supported services
 
-The following AWS services are currently implemented:
-
-| Service | Frontend Path | API Client |
-|---------|---------------|------------|
-| API Gateway | `/services/api-gateway` | `api/services/api-gateway.ts` |
-| CloudFormation | `/services/cloudformation` | `api/services/cloudformation.ts` |
-| DynamoDB | `/services/dynamodb` | `api/services/dynamodb.ts` |
-| ElastiCache | `/services/elasticache` | `api/services/elasticache.ts` |
-| IAM | `/services/iam` | `api/services/iam.ts` |
-| Kinesis | `/services/kinesis` | `api/services/kinesis.ts` |
-| KMS | `/services/kms` | `api/services/kms.ts` |
-| Lambda | `/services/lambda` | `api/services/lambda.ts` |
-| RDS | `/services/rds` | `api/services/rds.ts` |
-| S3 | `/services/s3` | `api/services/s3.ts` |
-| Secrets Manager | `/services/secrets-manager` | `api/services/secrets-manager.ts` |
-| SNS | `/services/sns` | `api/services/sns.ts` |
-| SQS | `/services/sqs` | `api/services/sqs.ts` |
-| SSM | `/services/ssm` | `api/services/ssm.ts` |
+Service support depends on the AWS emulator (LocalStack / FloCi / MiniStack). See the [repo README](../README.md) and [Getting Started](./docs/getting-started.md); adding a service is covered in [ADDING_SERVICES.md](./ADDING_SERVICES.md).
 
 ### Running Locally
 
 ```bash
-# Run Go backend (port 8080)
+# Run Go backend (port 8081)
 make run-proxy
 
 # Run Vue dev server (port 3000)
-cd pkg/ui && pnpm run dev
+make run-ui
 ```
 
 ### Building
@@ -126,15 +117,35 @@ cd pkg/ui && pnpm run build-storybook
 
 E2E tests require Floci/LocalStack running on port 4566:
 
-> **CloudFront prerequisite**: to exercise CloudFront E2E, Floci must be started with `FLOCI_SERVICES_CLOUDFRONT_DOMAIN_SUFFIX=cloudfront.localhost.floci.io` and `FLOCI_SERVICES_S3_GLOBAL_BUCKET_NAMESPACE=true` (already set in `examples/docker-compose/docker-compose-floci.yml`, `pkg/test/docker-compose.yml`, and `.github/workflows/test.yml`). Viewer URL: `http://{id-lower}.cloudfront.localhost.floci.io:4566/<key>`.
-
 ```bash
 # Run all E2E tests
 make test-e2e
 
 # Run specific service E2E test
-cd pkg/ui && pnpm exec playwright test e2e/services/iam.spec.ts
+cd pkg/test && pnpm exec playwright test e2e/services/iam.spec.ts
 ```
+
+### OpenAPI endpoint workflow (backend changes)
+
+Proxy HTTP surface is generated from the spec. Never hand-edit `pkg/proxy/api/openapi.yaml` or `pkg/proxy/internal/api/v1/v1.go`.
+
+1. Edit/add `pkg/proxy/api/services/<service>.yaml` — path, method, unique `operationId` (`<service><Verb><Resource>`), declared tag, 2xx response schema, path param names matching routes. New service file? Add under `services:` in `openapi.definitions.yaml` + declare a top-level tag.
+2. `make openapi` → `make openapi-lint` (keep 0 errors / 0 warnings).
+3. `make gen-api` (pinned oapi-codegen v2.7.1; types/client/embedded spec/chi server).
+4. Implement handler in `internal/adapters/http/<service>.go`; add the generated `ServerInterface` method in `internal/adapters/http/server_adapter.go` delegating to it. No manual route registration — `application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes`.
+5. Unit/integration tests only (no E2E); add wildcard slash tests if endpoint uses a wildcard.
+6. Gates: `make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`. Commit both bundle and `v1.go`; never add a parity allowlist entry for new code.
+
+```bash
+make openapi          # bundle sources → openapi.yaml
+make openapi-lint     # Redocly lint (redocly.yaml)
+make gen-api          # regenerate internal/api/v1/v1.go
+make gen-api-check    # fail if generated package stale
+make spec-parity      # spec ↔ chi router parity + bundle completeness
+make hooks            # optional pre-push hook
+```
+
+Full guide: [`docs/openapi.md`](./docs/openapi.md).
 
 ## Release Process
 
@@ -167,6 +178,7 @@ cd pkg/ui && pnpm exec playwright test e2e/services/iam.spec.ts
 - Link to any related issues
 - Include any documentation updates
 - Ensure all tests pass
+- Backend contract change: bundle + `v1.go` committed; `make gen-api-check`, `make spec-parity`, `make openapi-lint` green; no new parity allowlist entries
 
 ### Adding a New Service
 
