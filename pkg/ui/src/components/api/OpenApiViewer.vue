@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import type { OpenApiDocument } from './openapiSpec'
 
 interface RedocRenderHandle {
@@ -40,6 +41,8 @@ const props = withDefaults(defineProps<{
   loadRedoc: undefined,
 })
 
+const router = useRouter()
+const route = useRoute()
 const containerRef = ref<HTMLElement | null>(null)
 const state = ref<ViewerState>('loading')
 const errorMessage = ref('')
@@ -133,12 +136,42 @@ function disposeRedoc() {
   }
 }
 
+function appRouteHref(): string | null {
+  const fullPath = route?.fullPath
+  if (!router || !fullPath) return null
+  return router.resolve(fullPath).href
+}
+
+function appRouteHash(): string {
+  const href = appRouteHref()
+  if (href && href.includes('#')) {
+    return href.slice(href.indexOf('#'))
+  }
+  if (route?.fullPath) {
+    return `#${route.fullPath.startsWith('/') ? route.fullPath : `/${route.fullPath}`}`
+  }
+  return window.location.hash
+}
+
+function appCleanUrl(): string {
+  const href = appRouteHref()
+  if (href) {
+    try {
+      return new URL(href, window.location.origin).href
+    } catch {
+      // Fall through to the current URL when the router href cannot be resolved.
+    }
+  }
+  return window.location.href
+}
+
 function navigateRedocWithoutLeavingApp(url: URL) {
-  const appUrl = window.location.href
-  const appHash = window.location.hash
+  const appUrl = appCleanUrl()
+  const appHash = appRouteHash()
   const state = window.history.state
-  // Keep the app hash in the temporary URL so Vue Router's global popstate listener
-  // still resolves the same /api-docs route while Redoc reads the target pathname.
+  // Keep the app route hash (from Vue Router, never from a possibly polluted window.location)
+  // in the temporary URL so Vue Router's global popstate listener resolves the same route
+  // while Redoc reads the target pathname.
   const redocLocation = `${url.pathname}${url.search}${appHash || url.hash}`
 
   try {
@@ -155,14 +188,34 @@ function navigateRedocWithoutLeavingApp(url: URL) {
   }
 }
 
-function handleViewerClick(event: MouseEvent) {
+function findAnchor(event: MouseEvent): HTMLAnchorElement | null {
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+  for (const node of path) {
+    if (typeof HTMLAnchorElement !== 'undefined' && node instanceof HTMLAnchorElement) {
+      return node
+    }
+  }
+  const target = event.target
+  if (typeof Element !== 'undefined' && target instanceof Element) {
+    return target.closest('a')
+  }
+  if (typeof Node !== 'undefined' && target instanceof Node) {
+    return target.parentElement?.closest('a') ?? null
+  }
+  return null
+}
+
+function handleDocumentClick(event: MouseEvent) {
+  const viewer = containerRef.value
+  if (!viewer) return
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return
   }
 
-  const target = event.target as Element | null
-  const anchor = target?.closest?.('a')
+  const anchor = findAnchor(event)
   if (!anchor) return
+  // Document-level capture also sees links outside the viewer; ignore those.
+  if (!viewer.contains(anchor)) return
   if (anchor.target === '_blank' || anchor.hasAttribute('download')) return
 
   const rawHref = anchor.getAttribute('href')
@@ -176,6 +229,8 @@ function handleViewerClick(event: MouseEvent) {
   }
   if (url.origin !== window.location.origin) return
 
+  // Redoc history links use root pathnames (e.g. /management). Prevent native navigation
+  // before Redoc/Vue Router/browser see it; route stays on /#/api-docs.
   event.preventDefault()
   event.stopImmediatePropagation()
   navigateRedocWithoutLeavingApp(url)
@@ -242,6 +297,9 @@ async function initializeViewer() {
 }
 
 onMounted(() => {
+  // Capture at document level so Redoc's own delegated click handlers (and React root
+  // listeners) cannot run before the interception, regardless of listener attach order.
+  document.addEventListener('click', handleDocumentClick, true)
   void initializeViewer()
 })
 
@@ -253,6 +311,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', handleDocumentClick, true)
   renderToken += 1
   disposeRedoc()
   restoreImageSrcGuard?.()
@@ -304,7 +363,6 @@ onBeforeUnmount(() => {
       ref="containerRef"
       class="openapi-viewer__redoc"
       data-testid="openapi-viewer-content"
-      @click.capture="handleViewerClick"
     />
   </section>
 </template>
