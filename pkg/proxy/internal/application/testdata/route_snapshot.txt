@@ -206,6 +206,7 @@ GET /s3/buckets/{bucket}/policy
 GET /s3/buckets/{bucket}/public-access-block
 GET /s3/buckets/{bucket}/tagging
 GET /s3/buckets/{bucket}/versioning
+GET /s3/buckets/{bucket}/versions
 GET /secrets-manager/random-password
 GET /secrets-manager/secrets
 GET /secrets-manager/secrets/{secretId}

@@ -3,6 +3,7 @@ import {
   bucketRow,
   deleteBucketViaFloci,
   findBucketRow,
+  FLOCI_URL,
   folderDeleteButton,
   folderRow,
   gotoBucketList,
@@ -700,6 +701,243 @@ test.describe('S3 folder navigation', () => {
       expect(json.Contents).toHaveLength(2)
     } finally {
       await cleanupBucket(page, bucket)
+    }
+  })
+})
+
+test.describe('S3 object versions', () => {
+  test.describe.configure({ timeout: 10000 })
+
+  async function createBucket(page: any, bucket: string) {
+    const res = await page.request.post(`${PROXY_URL}/s3/buckets`, { data: { Bucket: bucket } })
+    expect(res.ok()).toBe(true)
+  }
+
+  async function enableVersioning(page: any, bucket: string) {
+    const res = await page.request.put(`${PROXY_URL}/s3/buckets/${bucket}/versioning`, {
+      data: { VersioningConfiguration: { Status: 'Enabled' } },
+    })
+    expect(res.ok()).toBe(true)
+  }
+
+  async function uploadVersion(page: any, bucket: string, key: string, body: string) {
+    const res = await page.request.post(`${PROXY_URL}/s3/buckets/${bucket}/objects`, {
+      data: { Key: key, Body: body },
+    })
+    expect(res.ok()).toBe(true)
+  }
+
+  async function deleteKey(page: any, bucket: string, key: string) {
+    const res = await page.request.delete(
+      `${PROXY_URL}/s3/buckets/${bucket}/objects/${encodeURIComponent(key)}`,
+    )
+    expect(res.ok()).toBe(true)
+  }
+
+  async function listVersions(page: any, bucket: string, query = '') {
+    const res = await page.request.get(`${PROXY_URL}/s3/buckets/${bucket}/versions${query}`)
+    expect(res.ok()).toBe(true)
+    return res.json()
+  }
+
+  async function cleanupVersionedBucket(page: any, bucket: string) {
+    try {
+      const versions = await listVersions(page, bucket)
+      const entries = [...(versions.Versions || []), ...(versions.DeleteMarkers || [])]
+      for (const entry of entries) {
+        await page.request
+          .delete(
+            `${FLOCI_URL}/${bucket}/${encodeURIComponent(entry.Key)}?versionId=${encodeURIComponent(entry.VersionId)}`,
+          )
+          .catch(() => {})
+      }
+    } catch {
+      // Bucket may already be gone.
+    }
+    await page.request.delete(`${FLOCI_URL}/${bucket}`).catch(() => {})
+  }
+
+  async function openVersions(page: any, bucket: string) {
+    await openBucketFromList(page, bucket)
+    const toggle = page.getByRole('button', { name: 'Show object versions', exact: true })
+    await expect(toggle).toBeVisible()
+    const versionsResponse = page.waitForResponse(
+      res =>
+        new URL(res.url()).pathname === `/s3/buckets/${bucket}/versions` &&
+        res.request().method() === 'GET',
+    )
+    await toggle.click()
+    const response = await versionsResponse
+    expect(response.ok()).toBe(true)
+    await expect(
+      page.getByRole('button', { name: 'Hide object versions', exact: true }),
+    ).toBeVisible()
+    return response
+  }
+
+  function versionRow(page: any, versionId: string) {
+    return page.getByTestId('version-row').filter({ hasText: versionId })
+  }
+
+  async function expectRegularVersion(
+    page: any,
+    version: { Key: string; VersionId: string; Size: number; IsLatest: boolean },
+  ) {
+    const row = versionRow(page, version.VersionId)
+    await expect(row).toHaveCount(1)
+    const cells = row.locator('td')
+    await expect(cells.nth(0)).toHaveText(version.Key)
+    await expect(cells.nth(1)).toHaveText(version.VersionId)
+    const status = cells.nth(2)
+    await expect(status).not.toContainText('Delete marker')
+    if (version.IsLatest) {
+      await expect(status).toHaveText('Latest')
+    } else {
+      await expect(status).toHaveText('')
+    }
+    await expect(cells.nth(3)).toHaveText(`${version.Size} B`)
+    await expect(cells.nth(4)).toHaveText(
+      /\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2}( [AP]M)?/,
+    )
+  }
+
+  test('lists every version with versionId, latest indicator, size and lastModified', async ({
+    page,
+  }) => {
+    const bucket = `test-b20-vers-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    try {
+      await createBucket(page, bucket)
+      await enableVersioning(page, bucket)
+      await uploadVersion(page, bucket, 'alpha.txt', 'first')
+      await uploadVersion(page, bucket, 'alpha.txt', 'second version')
+      await uploadVersion(page, bucket, 'alpha.txt', 'third')
+
+      const api = await listVersions(page, bucket)
+      expect(api.Versions).toHaveLength(3)
+      expect(api.DeleteMarkers ?? []).toHaveLength(0)
+
+      const response = await openVersions(page, bucket)
+      expect(new URL(response.url()).pathname).toBe(`/s3/buckets/${bucket}/versions`)
+
+      await expect(page.getByTestId('version-row')).toHaveCount(3)
+      await expect(page.getByTestId('version-id')).toHaveText(
+        api.Versions.map((v: any) => v.VersionId),
+      )
+      for (const version of api.Versions) {
+        await expectRegularVersion(page, version)
+      }
+      expect(api.Versions.filter((v: any) => v.IsLatest)).toHaveLength(1)
+      expect(api.Versions.map((v: any) => v.Size).sort()).toEqual([14, 5, 5])
+    } finally {
+      await cleanupVersionedBucket(page, bucket)
+    }
+  })
+
+  test('shows delete marker distinctly from regular versions', async ({ page }) => {
+    const bucket = `test-b20-marker-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const betaKey = 'beta.txt'
+    try {
+      await createBucket(page, bucket)
+      await enableVersioning(page, bucket)
+      await uploadVersion(page, bucket, 'alpha.txt', 'a1')
+      await uploadVersion(page, bucket, 'alpha.txt', 'a2')
+      await uploadVersion(page, bucket, betaKey, 'b1')
+      await deleteKey(page, bucket, betaKey)
+
+      const api = await listVersions(page, bucket)
+      expect(api.Versions).toHaveLength(3)
+      expect(api.DeleteMarkers).toHaveLength(1)
+      const marker = api.DeleteMarkers[0]
+      expect(marker.Key).toBe(betaKey)
+      expect(marker.IsLatest).toBe(true)
+
+      await openVersions(page, bucket)
+      const expectedIds = [
+        ...api.Versions.map((v: any) => v.VersionId),
+        ...api.DeleteMarkers.map((m: any) => m.VersionId),
+      ]
+      await expect(page.getByTestId('version-row')).toHaveCount(3)
+      await expect(page.getByTestId('delete-marker-row')).toHaveCount(1)
+      await expect(page.getByTestId('version-id')).toHaveText(expectedIds)
+
+      for (const version of api.Versions) {
+        await expectRegularVersion(page, version)
+      }
+
+      const markerRow = page.getByTestId('delete-marker-row').filter({ hasText: marker.VersionId })
+      await expect(markerRow).toHaveCount(1)
+      const markerCells = markerRow.locator('td')
+      await expect(markerCells.nth(0)).toHaveText(betaKey)
+      await expect(markerCells.nth(1)).toHaveText(marker.VersionId)
+      await expect(markerCells.nth(2)).toContainText('Delete marker')
+      await expect(markerCells.nth(2)).toContainText('Latest')
+      await expect(markerCells.nth(3)).toHaveText('-')
+      await expect(markerCells.nth(4)).toHaveText(
+        /\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2}( [AP]M)?/,
+      )
+    } finally {
+      await cleanupVersionedBucket(page, bucket)
+    }
+  })
+
+  test('paginates versions with returned markers without duplicates', async ({ page }) => {
+    const bucket = `test-b20-page-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    try {
+      await createBucket(page, bucket)
+      await enableVersioning(page, bucket)
+      for (let i = 1; i <= 5; i++) {
+        await uploadVersion(page, bucket, 'paged.txt', `v${i}`)
+      }
+
+      const all = await listVersions(page, bucket)
+      const expectedIds = all.Versions.map((v: any) => v.VersionId)
+      expect(expectedIds).toHaveLength(5)
+
+      const collected: string[] = []
+      let keyMarker = ''
+      let versionIdMarker = ''
+      let pages = 0
+      while (pages < 10) {
+        const query = `?maxKeys=2${
+          keyMarker
+            ? `&keyMarker=${encodeURIComponent(keyMarker)}&versionIdMarker=${encodeURIComponent(versionIdMarker)}`
+            : ''
+        }`
+        const pageJson = await listVersions(page, bucket, query)
+        const ids = (pageJson.Versions || []).map((v: any) => v.VersionId)
+        collected.push(...ids)
+        pages++
+        if (!pageJson.IsTruncated) break
+        expect(pageJson.NextKeyMarker).toBeTruthy()
+        expect(pageJson.NextVersionIdMarker).toBeTruthy()
+        keyMarker = pageJson.NextKeyMarker
+        versionIdMarker = pageJson.NextVersionIdMarker
+      }
+      expect(pages).toBeGreaterThan(1)
+      expect(collected).toEqual(expectedIds)
+      expect(new Set(collected).size).toBe(5)
+    } finally {
+      await cleanupVersionedBucket(page, bucket)
+    }
+  })
+
+  test('non-versioned bucket keeps existing object list and actions', async ({ page }) => {
+    const bucket = `test-b20-plain-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    try {
+      await createBucket(page, bucket)
+      await uploadVersion(page, bucket, 'plain.txt', 'hello')
+
+      await openBucketFromList(page, bucket)
+      await expect(page.getByRole('button', { name: /object versions/i })).toHaveCount(0)
+
+      const main = page.locator('main')
+      await expect(main.getByText('plain.txt', { exact: true })).toBeVisible()
+      await expect(main.getByText('5 B', { exact: true })).toBeVisible()
+      for (const action of ['View', 'Download', 'Copy Link', 'Delete']) {
+        await expect(main.getByRole('button', { name: action, exact: true })).toBeVisible()
+      }
+    } finally {
+      await deleteBucketViaFloci(page, bucket, ['plain.txt'])
     }
   })
 })

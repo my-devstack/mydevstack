@@ -6,25 +6,45 @@ import { ref } from 'vue'
 const mocks = {
   loadBuckets: vi.fn().mockResolvedValue(undefined),
   loadObjects: vi.fn().mockResolvedValue(undefined),
+  loadBucketDetails: vi.fn().mockResolvedValue(undefined),
   createBucket: vi.fn().mockResolvedValue({}),
   deleteBucket: vi.fn().mockResolvedValue({}),
   deleteObject: vi.fn().mockResolvedValue({}),
   createFolder: vi.fn().mockResolvedValue({}),
   countFolderObjects: vi.fn().mockResolvedValue({ keys: [], total: 0 }),
   deleteFolderObjects: vi.fn().mockResolvedValue({ deleted: 0, failed: 0 }),
+  loadObjectVersions: vi.fn().mockResolvedValue(undefined),
+  loadNextVersionsPage: vi.fn().mockResolvedValue(undefined),
+  loadPreviousVersionsPage: vi.fn().mockResolvedValue(undefined),
+  resetVersions: vi.fn(),
+}
+
+const versionMocks = {
+  versions: ref<any[]>([]),
+  deleteMarkers: ref<any[]>([]),
+  versionPrefixes: ref<string[]>([]),
+  versionsLoading: ref(false),
+  versionsError: ref<string | null>(null),
+  versionsIsTruncated: ref(false),
+  versionsPage: ref(1),
+  versionsHasPrevious: ref(false),
+  versionsHasNext: ref(false),
+  bucketDetails: ref<Record<string, any>>({}),
+  selectedBucket: ref<string | null>(null),
 }
 
 vi.mock('@/composables/useS3', () => ({
   useS3: vi.fn(() => ({
-    buckets: { value: [] },
-    objects: { value: [] },
-    prefixes: { value: [] },
-    selectedBucket: ref<string | null>(null),
-    currentPrefix: { value: '' },
-    viewMode: { value: 'folders' },
-    breadcrumbs: { value: [] },
-    loading: { value: false },
-    uploading: { value: false },
+    buckets: ref([]),
+    objects: ref([]),
+    prefixes: ref([]),
+    selectedBucket: versionMocks.selectedBucket,
+    currentPrefix: ref(''),
+    viewMode: ref('folders'),
+    breadcrumbs: ref([]),
+    loading: ref(false),
+    uploading: ref(false),
+    ...versionMocks,
     ...mocks,
     getObject: vi.fn().mockResolvedValue({}),
     formatBody: vi.fn(),
@@ -67,6 +87,7 @@ vi.mock('@heroicons/vue/24/outline', () => {
     PlusIcon: stub,
     TrashIcon: stub,
     ArrowPathIcon: stub,
+    FolderIcon: stub,
   }
 })
 
@@ -74,7 +95,8 @@ import S3View from './S3.vue'
 
 const baseStubs = {
   S3BucketsList: { template: '<div class="mock-buckets-list" />' },
-  S3ObjectsList: { template: '<div class="mock-objects-list" />' },
+  S3ObjectsList: { template: '<div class="mock-objects-list" data-testid="objects-list" />' },
+  S3VersionsList: { template: '<div class="mock-versions-list" data-testid="versions-list" />' },
   S3CreateModal: {
     name: 'S3CreateModal',
     props: ['open'],
@@ -105,6 +127,15 @@ describe('S3 View Integration — read-only gating', () => {
     vi.clearAllMocks()
     readOnlyState.value = false
     resetMocks()
+    versionMocks.versions.value = []
+    versionMocks.deleteMarkers.value = []
+    versionMocks.versionPrefixes.value = []
+    versionMocks.versionsIsTruncated.value = false
+    versionMocks.versionsPage.value = 1
+    versionMocks.versionsHasPrevious.value = false
+    versionMocks.versionsHasNext.value = false
+    versionMocks.bucketDetails.value = {}
+    versionMocks.selectedBucket.value = null
   })
 
   it('readOnly true: Create Bucket button is disabled', async () => {
@@ -164,5 +195,62 @@ describe('S3 View Integration — read-only gating', () => {
     const btnOn = w2.findAll('button').find(b => b.text().includes('+ Create Bucket'))!
     expect(btnOn.attributes('disabled')).toBeDefined()
     expect(w2.find('[data-testid="create-modal"]').exists()).toBe(false)
+  })
+})
+
+describe('S3 View Integration — versions browsing', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    readOnlyState.value = false
+    resetMocks()
+    versionMocks.versions.value = [
+      { Key: 'a.txt', VersionId: 'v2', IsLatest: true, LastModified: '2024-01-02T00:00:00Z', Size: 10, StorageClass: 'STANDARD' },
+    ]
+  })
+
+  it('shows toggle only for Enabled/Suspended buckets and swaps lists when toggled', async () => {
+    versionMocks.bucketDetails.value = {
+      'my-bucket': { versioning: { status: 'Enabled', mfaDelete: 'Disabled' }, encryption: null, tags: [], lifecycleRules: [], loading: false },
+    }
+    versionMocks.selectedBucket.value = 'my-bucket'
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    const toggle = wrapper.find('[data-testid="toggle-versions"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.text()).toBe('Show versions')
+
+    expect(wrapper.find('[data-testid="objects-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="versions-list"]').exists()).toBe(false)
+
+    await toggle.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(mocks.loadObjectVersions).toHaveBeenCalledWith('my-bucket', { prefix: '', delimiter: '/' })
+    expect(wrapper.find('[data-testid="versions-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="objects-list"]').exists()).toBe(false)
+
+    await toggle.trigger('click')
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="objects-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="versions-list"]').exists()).toBe(false)
+  })
+
+  it('hides toggle and keeps objects list for non-versioned bucket', async () => {
+    versionMocks.bucketDetails.value = {
+      'plain-bucket': { versioning: { status: '', mfaDelete: 'Disabled' }, encryption: null, tags: [], lifecycleRules: [], loading: false },
+    }
+    versionMocks.selectedBucket.value = 'plain-bucket'
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="toggle-versions"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="objects-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="versions-list"]').exists()).toBe(false)
   })
 })

@@ -1,8 +1,19 @@
 import { ref, computed } from 'vue'
 import { useToast } from '@/composables/useToast'
 import * as s3Api from '@/api/services/s3'
-import type { LifecycleRule } from '@/api/services/s3'
+import type { LifecycleRule, S3ObjectVersion, S3DeleteMarker } from '@/api/services/s3'
 import * as lambdaApi from '@/api/services/lambda'
+
+export interface VersionRequestContext {
+  bucket: string
+  prefix: string
+  delimiter?: string
+}
+
+export interface VersionCursor {
+  keyMarker?: string
+  versionIdMarker?: string
+}
 
 export interface TriggerConfig {
   functionName: string
@@ -31,6 +42,128 @@ export function useS3() {
   const uploading = ref(false)
   const lifecycleRules = ref<Record<string, LifecycleRule[]>>({})
   const lifecycleLoading = ref(false)
+
+  // Object versions state (browse-only)
+  const versions = ref<S3ObjectVersion[]>([])
+  const deleteMarkers = ref<S3DeleteMarker[]>([])
+  const versionPrefixes = ref<string[]>([])
+  const versionsLoading = ref(false)
+  const versionsError = ref<string | null>(null)
+  const versionsIsTruncated = ref(false)
+  const versionsNextKeyMarker = ref<string | undefined>(undefined)
+  const versionsNextVersionIdMarker = ref<string | undefined>(undefined)
+  const versionCursors = ref<VersionCursor[]>([{}])
+  const versionPageIndex = ref(0)
+  const versionContext = ref<VersionRequestContext | null>(null)
+
+  const versionsPage = computed(() => versionPageIndex.value + 1)
+  const versionsHasPrevious = computed(() => versionPageIndex.value > 0)
+  const versionsHasNext = computed(
+    () => versionsIsTruncated.value
+      && Boolean(versionsNextKeyMarker.value)
+      && Boolean(versionsNextVersionIdMarker.value)
+  )
+
+  function resetVersions() {
+    versions.value = []
+    deleteMarkers.value = []
+    versionPrefixes.value = []
+    versionsError.value = null
+    versionsIsTruncated.value = false
+    versionsNextKeyMarker.value = undefined
+    versionsNextVersionIdMarker.value = undefined
+    versionCursors.value = [{}]
+    versionPageIndex.value = 0
+    versionContext.value = null
+  }
+
+  async function fetchVersionsPage(
+    bucket: string,
+    prefix: string,
+    delimiter: string | undefined,
+    cursor: VersionCursor
+  ) {
+    versionsLoading.value = true
+    versionsError.value = null
+    try {
+      const options: { prefix?: string; delimiter?: string; keyMarker?: string; versionIdMarker?: string } = {
+        prefix,
+        delimiter,
+      }
+      if (cursor.keyMarker) options.keyMarker = cursor.keyMarker
+      if (cursor.versionIdMarker) options.versionIdMarker = cursor.versionIdMarker
+      const response = await s3Api.listObjectVersions(bucket, options)
+      versions.value = response.versions || []
+      deleteMarkers.value = response.deleteMarkers || []
+      versionPrefixes.value = response.commonPrefixes || []
+      versionsIsTruncated.value = Boolean(response.isTruncated)
+      versionsNextKeyMarker.value = response.nextKeyMarker
+      versionsNextVersionIdMarker.value = response.nextVersionIdMarker
+    } catch (error) {
+      versionsError.value = error instanceof Error ? error.message : 'Unknown error'
+      versions.value = []
+      deleteMarkers.value = []
+      versionPrefixes.value = []
+      versionsIsTruncated.value = false
+      versionsNextKeyMarker.value = undefined
+      versionsNextVersionIdMarker.value = undefined
+      toast.error('Failed to load object versions: ' + (error instanceof Error ? error.message : 'Unknown error'))
+    } finally {
+      versionsLoading.value = false
+    }
+  }
+
+  async function loadObjectVersions(
+    bucket: string,
+    options?: {
+      prefix?: string
+      delimiter?: string
+      keyMarker?: string
+      versionIdMarker?: string
+      maxKeys?: number
+    }
+  ) {
+    const requestPrefix = options?.prefix ?? ''
+    const requestDelimiter = options?.delimiter ?? (viewMode.value === 'folders' ? '/' : undefined)
+    const contextChanged = versionContext.value?.bucket !== bucket
+      || versionContext.value?.prefix !== requestPrefix
+      || versionContext.value?.delimiter !== requestDelimiter
+
+    const hasExplicitCursor = options?.keyMarker !== undefined || options?.versionIdMarker !== undefined
+    const initialCursor: VersionCursor = hasExplicitCursor
+      ? { keyMarker: options?.keyMarker, versionIdMarker: options?.versionIdMarker }
+      : {}
+
+    if (contextChanged || hasExplicitCursor) {
+      versionCursors.value = [initialCursor]
+      versionPageIndex.value = 0
+    }
+    versionContext.value = { bucket, prefix: requestPrefix, delimiter: requestDelimiter }
+    await fetchVersionsPage(bucket, requestPrefix, requestDelimiter, versionCursors.value[versionPageIndex.value])
+  }
+
+  async function loadNextVersionsPage() {
+    if (versionsLoading.value) return
+    if (!versionContext.value || !versionsHasNext.value) return
+    const nextCursor: VersionCursor = {
+      keyMarker: versionsNextKeyMarker.value,
+      versionIdMarker: versionsNextVersionIdMarker.value,
+    }
+    const stack = versionCursors.value.slice(0, versionPageIndex.value + 1)
+    stack.push(nextCursor)
+    versionCursors.value = stack
+    versionPageIndex.value = stack.length - 1
+    const { bucket, prefix, delimiter } = versionContext.value
+    await fetchVersionsPage(bucket, prefix, delimiter, nextCursor)
+  }
+
+  async function loadPreviousVersionsPage() {
+    if (versionsLoading.value) return
+    if (!versionContext.value || versionPageIndex.value <= 0) return
+    versionPageIndex.value -= 1
+    const { bucket, prefix, delimiter } = versionContext.value
+    await fetchVersionsPage(bucket, prefix, delimiter, versionCursors.value[versionPageIndex.value])
+  }
 
   async function loadBuckets() {
     loading.value = true
@@ -546,5 +679,20 @@ export function useS3() {
     createFolder,
     countFolderObjects,
     deleteFolderObjects,
+    versions,
+    deleteMarkers,
+    versionPrefixes,
+    versionsLoading,
+    versionsError,
+    versionsIsTruncated,
+    versionsNextKeyMarker,
+    versionsNextVersionIdMarker,
+    versionsPage,
+    versionsHasPrevious,
+    versionsHasNext,
+    loadObjectVersions,
+    loadNextVersionsPage,
+    loadPreviousVersionsPage,
+    resetVersions,
   }
 }

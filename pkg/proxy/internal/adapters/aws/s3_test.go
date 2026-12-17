@@ -68,6 +68,39 @@ func TestS3Adapter_ListObjectsV2(t *testing.T) {
 	assert.Equal(t, expectedOutput, output)
 }
 
+func TestS3Adapter_ListObjectVersions(t *testing.T) {
+	mockClient := s3mocks.NewS3ClientPort(t)
+	ctx := context.Background()
+	input := &s3.ListObjectVersionsInput{Bucket: aws.String("test-bucket")}
+
+	expectedOutput := &s3.ListObjectVersionsOutput{
+		Versions: []types.ObjectVersion{{Key: aws.String("test.txt"), VersionId: aws.String("v1")}},
+	}
+
+	mockClient.EXPECT().ListObjectVersions(ctx, input).Return(expectedOutput, nil)
+
+	adapter := &S3Adapter{client: mockClient, region: "us-east-1"}
+	output, err := adapter.ListObjectVersions(ctx, input)
+
+	assert.NoError(t, err)
+	assert.Equal(t, expectedOutput, output)
+}
+
+func TestS3Adapter_ListObjectVersions_Error(t *testing.T) {
+	mockClient := s3mocks.NewS3ClientPort(t)
+	ctx := context.Background()
+	input := &s3.ListObjectVersionsInput{Bucket: aws.String("test-bucket")}
+
+	expectedErr := errors.New("list versions failed")
+	mockClient.EXPECT().ListObjectVersions(ctx, input).Return(nil, expectedErr)
+
+	adapter := &S3Adapter{client: mockClient, region: "us-east-1"}
+	output, err := adapter.ListObjectVersions(ctx, input)
+
+	assert.ErrorIs(t, err, expectedErr)
+	assert.Nil(t, output)
+}
+
 func TestS3Adapter_GetObject(t *testing.T) {
 	mockClient := s3mocks.NewS3ClientPort(t)
 	ctx := context.Background()

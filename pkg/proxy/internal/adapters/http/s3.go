@@ -137,6 +137,146 @@ func (h *ProxyHandler) listObjectsV2(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, output)
 }
 
+func (h *ProxyHandler) listObjectVersions(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	input := &s3.ListObjectVersionsInput{
+		Bucket: aws.String(chi.URLParam(r, "bucket")),
+	}
+	if prefix := q.Get("prefix"); prefix != "" {
+		input.Prefix = aws.String(prefix)
+	}
+	if delimiter := q.Get("delimiter"); delimiter != "" {
+		input.Delimiter = aws.String(delimiter)
+	}
+	if keyMarker := q.Get("keyMarker"); keyMarker != "" {
+		input.KeyMarker = aws.String(keyMarker)
+	}
+	if versionIdMarker := q.Get("versionIdMarker"); versionIdMarker != "" {
+		input.VersionIdMarker = aws.String(versionIdMarker)
+	}
+	if maxKeysStr := q.Get("maxKeys"); maxKeysStr != "" {
+		var mk int
+		if _, err := fmt.Sscanf(maxKeysStr, "%d", &mk); err == nil && mk > 0 {
+			input.MaxKeys = aws.Int32(int32(mk))
+		}
+	}
+
+	result, err := h.Svc.S3().ListObjectVersions(h.ctx, input)
+	if err != nil {
+		sendError(w, http.StatusInternalServerError, "Failed to list object versions", err)
+		return
+	}
+
+	type versionInfo struct {
+		Key          string
+		VersionId    string
+		IsLatest     bool
+		LastModified string
+		ETag         string
+		Size         int64
+		StorageClass string
+		Owner        *s3OwnerInfo
+	}
+	type deleteMarkerInfo struct {
+		Key          string
+		VersionId    string
+		IsLatest     bool
+		LastModified string
+		Owner        *s3OwnerInfo
+	}
+	type listObjectVersionsOutput struct {
+		Name                *string
+		Prefix              *string
+		Delimiter           *string
+		MaxKeys             *int32
+		KeyMarker           *string
+		VersionIdMarker     *string
+		IsTruncated         bool
+		NextKeyMarker       *string
+		NextVersionIdMarker *string
+		Versions            []versionInfo
+		DeleteMarkers       []deleteMarkerInfo
+		CommonPrefixes      []struct{ Prefix string }
+	}
+
+	output := listObjectVersionsOutput{
+		Name:                result.Name,
+		Prefix:              result.Prefix,
+		Delimiter:           result.Delimiter,
+		MaxKeys:             result.MaxKeys,
+		KeyMarker:           result.KeyMarker,
+		VersionIdMarker:     result.VersionIdMarker,
+		IsTruncated:         result.IsTruncated != nil && *result.IsTruncated,
+		NextKeyMarker:       result.NextKeyMarker,
+		NextVersionIdMarker: result.NextVersionIdMarker,
+	}
+
+	for _, v := range result.Versions {
+		output.Versions = append(output.Versions, versionInfo{
+			Key:          derefString(v.Key),
+			VersionId:    derefString(v.VersionId),
+			IsLatest:     v.IsLatest != nil && *v.IsLatest,
+			LastModified: formatSDKTime(v.LastModified),
+			ETag:         derefString(v.ETag),
+			Size:         derefInt64(v.Size),
+			StorageClass: string(v.StorageClass),
+			Owner:        mapOwner(v.Owner),
+		})
+	}
+
+	for _, dm := range result.DeleteMarkers {
+		output.DeleteMarkers = append(output.DeleteMarkers, deleteMarkerInfo{
+			Key:          derefString(dm.Key),
+			VersionId:    derefString(dm.VersionId),
+			IsLatest:     dm.IsLatest != nil && *dm.IsLatest,
+			LastModified: formatSDKTime(dm.LastModified),
+			Owner:        mapOwner(dm.Owner),
+		})
+	}
+
+	for _, p := range result.CommonPrefixes {
+		output.CommonPrefixes = append(output.CommonPrefixes, struct{ Prefix string }{Prefix: derefString(p.Prefix)})
+	}
+
+	writeJSON(w, http.StatusOK, output)
+}
+
+type s3OwnerInfo struct {
+	DisplayName string
+	ID          string
+}
+
+func mapOwner(owner *s3types.Owner) *s3OwnerInfo {
+	if owner == nil {
+		return nil
+	}
+	return &s3OwnerInfo{
+		DisplayName: derefString(owner.DisplayName),
+		ID:          derefString(owner.ID),
+	}
+}
+
+func derefString(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func derefInt64(v *int64) int64 {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+
+func formatSDKTime(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format("2006-01-02T15:04:05Z")
+}
+
 func (h *ProxyHandler) getObject(w http.ResponseWriter, r *http.Request) {
 	input := &s3.GetObjectInput{
 		Bucket: aws.String(chi.URLParam(r, "bucket")),

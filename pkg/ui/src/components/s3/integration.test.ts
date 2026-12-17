@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { ref } from 'vue'
-import { S3CreateModal, S3DeleteModal, S3ViewModal, S3ObjectsList } from './index'
+import { S3CreateModal, S3DeleteModal, S3ViewModal, S3ObjectsList, S3VersionsList } from './index'
 import S3View from '@/views/services/S3.vue'
 
 vi.mock('@/composables/useS3', () => {
@@ -30,6 +30,21 @@ vi.mock('@/composables/useS3', () => {
       breadcrumbs: { value: [] },
       loading: { value: false },
       uploading: { value: false },
+      bucketDetails: { value: {} },
+      versions: { value: [] },
+      deleteMarkers: { value: [] },
+      versionPrefixes: { value: [] },
+      versionsLoading: { value: false },
+      versionsError: { value: null },
+      versionsIsTruncated: { value: false },
+      versionsPage: { value: 1 },
+      versionsHasPrevious: { value: false },
+      versionsHasNext: { value: false },
+      loadObjectVersions: vi.fn(),
+      loadNextVersionsPage: vi.fn(),
+      loadPreviousVersionsPage: vi.fn(),
+      resetVersions: vi.fn(),
+      loadBucketDetails: vi.fn(),
       loadBuckets: mockLoadBuckets,
       createBucket: mockCreateBucket,
       deleteBucket: mockDeleteBucket,
@@ -351,6 +366,19 @@ describe('S3 Components Integration', () => {
         countFolderObjects: mockCountFolderObjects,
         deleteFolderObjects: mockDeleteFolderObjects,
         formatBody: vi.fn(),
+        versions: { value: [] },
+        deleteMarkers: { value: [] },
+        versionPrefixes: { value: [] },
+        versionsLoading: { value: false },
+        versionsError: { value: null },
+        versionsIsTruncated: { value: false },
+        versionsPage: { value: 1 },
+        versionsHasPrevious: { value: false },
+        versionsHasNext: { value: false },
+        loadObjectVersions: vi.fn(),
+        loadNextVersionsPage: vi.fn(),
+        loadPreviousVersionsPage: vi.fn(),
+        resetVersions: vi.fn(),
       })
 
       const folderKeys = ['folder/a.txt', 'folder/b.txt']
@@ -361,6 +389,7 @@ describe('S3 Components Integration', () => {
         ArchiveBoxIcon: true,
         S3BucketsList: true,
         S3ObjectsList: true,
+        S3VersionsList: true,
         S3CreateModal: true,
         S3ViewModal: true,
         S3DeleteModal: true,
@@ -454,6 +483,126 @@ describe('S3 Components Integration', () => {
       fileInputs.forEach(input => {
         expect(input.attributes('disabled')).toBeUndefined()
       })
+    })
+  })
+
+  describe('S3VersionsList integration', () => {
+    const versionProps = {
+      bucketName: 'versioned-bucket',
+      versions: [
+        {
+          Key: 'docs/report.txt',
+          VersionId: 'ver-latest-123',
+          IsLatest: true,
+          LastModified: '2024-01-15T10:00:00Z',
+          ETag: 'etag2',
+          Size: 2048,
+          StorageClass: 'STANDARD',
+        },
+        {
+          Key: 'docs/report.txt',
+          VersionId: 'ver-old-456',
+          IsLatest: false,
+          LastModified: '2024-01-14T09:00:00Z',
+          ETag: 'etag1',
+          Size: 1024,
+          StorageClass: 'STANDARD',
+        },
+      ],
+      deleteMarkers: [
+        {
+          Key: 'docs/removed.txt',
+          VersionId: 'dm-789',
+          IsLatest: true,
+          LastModified: '2024-01-13T08:00:00Z',
+        },
+      ],
+      prefixes: ['docs/'],
+      currentPrefix: '',
+    }
+
+    it('mounts with real props and asserts exact version ids and badges', () => {
+      const wrapper = mount(S3VersionsList, { props: versionProps })
+
+      const versionRows = wrapper.findAll('[data-testid="version-row"]')
+      expect(versionRows).toHaveLength(2)
+      expect(versionRows[0].text()).toContain('docs/report.txt')
+      expect(versionRows[0].text()).toContain('ver-latest-123')
+      expect(versionRows[0].text()).toContain('2 KB')
+      expect(versionRows[0].find('[data-testid="badge-latest"]').text()).toBe('Latest')
+      expect(versionRows[1].text()).toContain('ver-old-456')
+      expect(versionRows[1].text()).toContain('1 KB')
+      expect(versionRows[1].find('[data-testid="badge-latest"]').exists()).toBe(false)
+
+      const markerRows = wrapper.findAll('[data-testid="delete-marker-row"]')
+      expect(markerRows).toHaveLength(1)
+      expect(markerRows[0].text()).toContain('docs/removed.txt')
+      expect(markerRows[0].text()).toContain('dm-789')
+      expect(markerRows[0].find('[data-testid="badge-delete-marker"]').text()).toBe('Delete marker')
+      expect(markerRows[0].classes()).toContain('bg-red-50')
+
+      expect(wrapper.findAll('[data-testid="version-folder-row"]')).toHaveLength(1)
+    })
+
+    it('emits open-folder when folder row clicked', async () => {
+      const wrapper = mount(S3VersionsList, { props: versionProps })
+      await wrapper.find('[data-testid="version-folder-row"]').trigger('click')
+      expect(wrapper.emitted('open-folder')?.[0]).toEqual(['docs/'])
+    })
+
+    it('shows pagination and emits next/previous page', async () => {
+      const wrapper = mount(S3VersionsList, {
+        props: {
+          ...versionProps,
+          isTruncated: true,
+          page: 2,
+          hasPrevious: true,
+          hasNext: false,
+        },
+      })
+
+      const prev = wrapper.find('[data-testid="versions-prev-button"]')
+      const next = wrapper.find('[data-testid="versions-next-button"]')
+      expect(prev.attributes('disabled')).toBeUndefined()
+      expect(next.attributes('disabled')).toBeDefined()
+      await prev.trigger('click')
+      expect(wrapper.emitted('previous-page')).toBeTruthy()
+    })
+
+    it('renders loading, empty and error states', () => {
+      const loading = mount(S3VersionsList, {
+        props: { versions: [], deleteMarkers: [], bucketName: 'b', loading: true },
+      })
+      expect(loading.find('[data-testid="versions-loading"]').exists()).toBe(true)
+
+      const empty = mount(S3VersionsList, {
+        props: { versions: [], deleteMarkers: [], bucketName: 'b' },
+      })
+      expect(empty.find('[data-testid="versions-empty"]').exists()).toBe(true)
+      expect(empty.text()).toContain('No object versions found.')
+
+      const errored = mount(S3VersionsList, {
+        props: { versions: [], deleteMarkers: [], bucketName: 'b', error: 'Failed to load object versions: Access Denied' },
+      })
+      expect(errored.find('[data-testid="versions-error"]').text()).toBe('Failed to load object versions: Access Denied')
+      expect(errored.find('[data-testid="versions-empty"]').exists()).toBe(false)
+      expect(errored.find('[data-testid="versions-table"]').exists()).toBe(false)
+    })
+
+    it('disables pagination buttons while loading', () => {
+      const wrapper = mount(S3VersionsList, {
+        props: {
+          ...versionProps,
+          loading: true,
+          isTruncated: true,
+          page: 2,
+          hasPrevious: true,
+          hasNext: true,
+        },
+      })
+
+      expect(wrapper.find('[data-testid="versions-prev-button"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.find('[data-testid="versions-next-button"]').attributes('disabled')).toBeDefined()
     })
   })
 })

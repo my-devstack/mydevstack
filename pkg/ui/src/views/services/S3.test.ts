@@ -23,6 +23,20 @@ const mockSetViewMode = vi.fn()
 const mockCreateFolder = vi.fn()
 const mockCountFolderObjects = vi.fn()
 const mockDeleteFolderObjects = vi.fn()
+const mockLoadObjectVersions = vi.fn()
+const mockLoadNextVersionsPage = vi.fn()
+const mockLoadPreviousVersionsPage = vi.fn()
+const mockResetVersions = vi.fn()
+const mockVersions = ref<any[]>([])
+const mockDeleteMarkers = ref<any[]>([])
+const mockVersionPrefixes = ref<string[]>([])
+const mockVersionsLoading = ref(false)
+const mockVersionsError = ref<string | null>(null)
+const mockVersionsIsTruncated = ref(false)
+const mockVersionsPage = ref(1)
+const mockVersionsHasPrevious = ref(false)
+const mockVersionsHasNext = ref(false)
+const mockBucketDetails = ref<Record<string, any>>({})
 const mockBuckets = ref([
   { Name: 'test-bucket', CreationDate: '2024-01-01T00:00:00Z' },
   { Name: 'another-bucket', CreationDate: '2024-02-01T00:00:00Z' },
@@ -43,7 +57,7 @@ vi.mock('@/composables/useS3', () => ({
     breadcrumbs: mockBreadcrumbs,
     loading: ref(false),
     uploading: ref(false),
-    bucketDetails: ref<Record<string, any>>({}),
+    bucketDetails: mockBucketDetails,
     loadBuckets: mockLoadBuckets,
     loadObjects: mockLoadObjects,
     loadBucketDetails: mockLoadBucketDetails,
@@ -64,6 +78,19 @@ vi.mock('@/composables/useS3', () => ({
     createFolder: mockCreateFolder,
     countFolderObjects: mockCountFolderObjects,
     deleteFolderObjects: mockDeleteFolderObjects,
+    versions: mockVersions,
+    deleteMarkers: mockDeleteMarkers,
+    versionPrefixes: mockVersionPrefixes,
+    versionsLoading: mockVersionsLoading,
+    versionsError: mockVersionsError,
+    versionsIsTruncated: mockVersionsIsTruncated,
+    versionsPage: mockVersionsPage,
+    versionsHasPrevious: mockVersionsHasPrevious,
+    versionsHasNext: mockVersionsHasNext,
+    loadObjectVersions: mockLoadObjectVersions,
+    loadNextVersionsPage: mockLoadNextVersionsPage,
+    loadPreviousVersionsPage: mockLoadPreviousVersionsPage,
+    resetVersions: mockResetVersions,
   }),
 }))
 
@@ -92,6 +119,7 @@ const mountStubs = {
   ArchiveBoxIcon: true,
   S3BucketsList: true,
   S3ObjectsList: true,
+  S3VersionsList: true,
   S3CreateModal: true,
   S3ViewModal: true,
   S3DeleteModal: true,
@@ -121,6 +149,16 @@ describe('S3.vue', () => {
     mockPrefixes.value = []
     mockCurrentPrefix.value = ''
     mockViewMode.value = 'folders'
+    mockBucketDetails.value = {}
+    mockVersions.value = []
+    mockDeleteMarkers.value = []
+    mockVersionPrefixes.value = []
+    mockVersionsLoading.value = false
+    mockVersionsError.value = null
+    mockVersionsIsTruncated.value = false
+    mockVersionsPage.value = 1
+    mockVersionsHasPrevious.value = false
+    mockVersionsHasNext.value = false
   })
 
   it('renders without crashing', () => {
@@ -619,6 +657,177 @@ describe('S3.vue', () => {
       expect(wrapper.vm.itemToDelete).toBeNull()
       expect(wrapper.vm.pendingFolderKeys).toEqual([])
       expect(wrapper.vm.folderDeleteCount).toBe(0)
+    })
+  })
+
+  describe('Version browsing', () => {
+    function mountWithBucket(versioningStatus: string | undefined) {
+      mockBucketDetails.value = versioningStatus === undefined
+        ? {}
+        : { 'test-bucket': { versioning: { status: versioningStatus, mfaDelete: 'Disabled' }, encryption: null, tags: [], lifecycleRules: [], loading: false } }
+      const wrapper = mount(S3View, { global: { stubs: mountStubs } })
+      wrapper.vm.selectedBucket = 'test-bucket'
+      return wrapper
+    }
+
+    it('shows Show versions toggle when versioning Enabled', async () => {
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+      const toggle = wrapper.find('[data-testid="toggle-versions"]')
+      expect(toggle.exists()).toBe(true)
+      expect(toggle.text()).toBe('Show versions')
+      expect(toggle.attributes('aria-pressed')).toBe('false')
+      expect(toggle.attributes('title')).toBe('Show object versions')
+    })
+
+    it('shows Show versions toggle when versioning Suspended', async () => {
+      const wrapper = mountWithBucket('Suspended')
+      await nextTick()
+      expect(wrapper.find('[data-testid="toggle-versions"]').exists()).toBe(true)
+    })
+
+    it('hides Show versions toggle when bucket not versioned', async () => {
+      const wrapper = mountWithBucket(undefined)
+      await nextTick()
+      expect(wrapper.find('[data-testid="toggle-versions"]').exists()).toBe(false)
+
+      const disabledWrapper = mountWithBucket('')
+      await nextTick()
+      expect(disabledWrapper.find('[data-testid="toggle-versions"]').exists()).toBe(false)
+    })
+
+    it('toggles to versions view, fetches versions and swaps lists', async () => {
+      mockLoadObjectVersions.mockResolvedValue(undefined)
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+
+      expect(wrapper.find('s3-objects-list-stub').exists()).toBe(true)
+      expect(wrapper.find('s3-versions-list-stub').exists()).toBe(false)
+
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+
+      expect(mockLoadObjectVersions).toHaveBeenCalledWith('test-bucket', { prefix: '', delimiter: '/' })
+      expect(wrapper.find('s3-versions-list-stub').exists()).toBe(true)
+      expect(wrapper.find('s3-objects-list-stub').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="toggle-versions"]').attributes('aria-pressed')).toBe('true')
+      expect(wrapper.find('[data-testid="toggle-versions"]').attributes('title')).toBe('Hide object versions')
+    })
+
+    it('toggling back restores objects list and reloads objects', async () => {
+      mockLoadObjectVersions.mockResolvedValue(undefined)
+      mockLoadObjects.mockResolvedValue(undefined)
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+      mockLoadObjects.mockClear()
+
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+
+      expect(wrapper.find('s3-objects-list-stub').exists()).toBe(true)
+      expect(wrapper.find('s3-versions-list-stub').exists()).toBe(false)
+      expect(mockLoadObjects).toHaveBeenCalledWith('test-bucket')
+    })
+
+    it('passes versions props and pagination handlers to S3VersionsList', async () => {
+      mockLoadObjectVersions.mockResolvedValue(undefined)
+      mockVersions.value = [{ Key: 'a.txt', VersionId: 'v1', IsLatest: true, Size: 10 }]
+      mockDeleteMarkers.value = [{ Key: 'b.txt', VersionId: 'dm1', IsLatest: true }]
+      mockVersionsIsTruncated.value = true
+      mockVersionsHasNext.value = true
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+
+      const list = wrapper.findComponent('s3-versions-list-stub')
+      expect(list.props('versions')).toHaveLength(1)
+      expect(list.props('deleteMarkers')).toHaveLength(1)
+      expect(list.props('isTruncated')).toBe(true)
+      expect(list.props('hasNext')).toBe(true)
+      list.vm.$emit('next-page')
+      await nextTick()
+      expect(mockLoadNextVersionsPage).toHaveBeenCalled()
+    })
+
+    it('does not show versions view for non-versioned bucket even if state stale', async () => {
+      mockLoadObjectVersions.mockResolvedValue(undefined)
+      const wrapper = mountWithBucket('')
+      await nextTick()
+      wrapper.vm.showVersions = true
+      await nextTick()
+      expect(wrapper.find('s3-versions-list-stub').exists()).toBe(false)
+      expect(wrapper.find('s3-objects-list-stub').exists()).toBe(true)
+    })
+
+    it('goBack resets versions state', () => {
+      const wrapper = mountWithBucket('Enabled')
+      wrapper.vm.showVersions = true
+      wrapper.vm.goBack()
+      expect(wrapper.vm.showVersions).toBe(false)
+      expect(mockResetVersions).toHaveBeenCalled()
+    })
+
+    it('changing selected bucket resets versions state', async () => {
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+      expect(wrapper.vm.showVersions).toBe(true)
+      mockResetVersions.mockClear()
+      wrapper.vm.selectedBucket = 'another-bucket'
+      await nextTick()
+      expect(wrapper.vm.showVersions).toBe(false)
+      expect(mockResetVersions).toHaveBeenCalled()
+    })
+
+    it('open folder in versions mode updates prefix and loads versions with that prefix', async () => {
+      mockLoadObjectVersions.mockResolvedValue(undefined)
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+      mockLoadObjectVersions.mockClear()
+
+      await wrapper.vm.handleOpenFolder('folder/')
+
+      expect(mockCurrentPrefix.value).toBe('folder/')
+      expect(mockLoadObjectVersions).toHaveBeenCalledWith('test-bucket', { prefix: 'folder/', delimiter: '/' })
+      expect(mockNavigateToPrefix).not.toHaveBeenCalled()
+    })
+
+    it('changing view mode while versions view active reloads versions with new delimiter', async () => {
+      mockLoadObjectVersions.mockResolvedValue(undefined)
+      mockSetViewMode.mockResolvedValue(undefined)
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+      await wrapper.find('[data-testid="toggle-versions"]').trigger('click')
+      await nextTick()
+      mockLoadObjectVersions.mockClear()
+      mockSetViewMode.mockClear()
+
+      await wrapper.find('[data-testid="view-mode-select"]').setValue('all')
+      await nextTick()
+
+      expect(mockSetViewMode).toHaveBeenCalledWith('all')
+      expect(mockLoadObjectVersions).toHaveBeenCalledWith('test-bucket', { prefix: '', delimiter: undefined })
+    })
+
+    it('changing view mode outside versions view does not reload versions', async () => {
+      mockSetViewMode.mockResolvedValue(undefined)
+      const wrapper = mountWithBucket('Enabled')
+      await nextTick()
+      mockLoadObjectVersions.mockClear()
+      mockSetViewMode.mockClear()
+
+      await wrapper.find('[data-testid="view-mode-select"]').setValue('all')
+      await nextTick()
+
+      expect(mockSetViewMode).toHaveBeenCalledWith('all')
+      expect(mockLoadObjectVersions).not.toHaveBeenCalled()
     })
   })
 })

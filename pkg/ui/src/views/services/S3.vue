@@ -6,7 +6,7 @@ import { useToast } from '@/composables/useToast'
 import { usePagination } from '@/composables/usePagination'
 import { useS3 } from '@/composables/useS3'
 import { ArchiveBoxIcon, CalendarDaysIcon } from '@heroicons/vue/24/outline'
-import { S3BucketsList, S3ObjectsList, S3CreateModal, S3ViewModal, S3DeleteModal, S3CodeExamples, S3TriggerModal, S3PolicyModal, S3LifecycleModal } from '@/components/s3'
+import { S3BucketsList, S3ObjectsList, S3VersionsList, S3CreateModal, S3ViewModal, S3DeleteModal, S3CodeExamples, S3TriggerModal, S3PolicyModal, S3LifecycleModal } from '@/components/s3'
 import type { LifecycleRule } from '@/api/services/s3'
 
 const { reloadTrigger } = useContentReload()
@@ -46,6 +46,19 @@ const {
   createFolder,
   countFolderObjects,
   deleteFolderObjects,
+  versions,
+  deleteMarkers,
+  versionPrefixes,
+  versionsLoading,
+  versionsError,
+  versionsIsTruncated,
+  versionsPage,
+  versionsHasPrevious,
+  versionsHasNext,
+  loadObjectVersions,
+  loadNextVersionsPage,
+  loadPreviousVersionsPage,
+  resetVersions,
 } = useS3()
 
 // Pagination via composable
@@ -86,9 +99,82 @@ const pendingFolderKeys = ref<string[]>([])
 const folderDeleteCount = ref(0)
 const folderDeleting = ref(false)
 
+// Versions browsing state
+const showVersions = ref(false)
+
+const versioningStatus = computed(() => {
+  if (!selectedBucket.value) return undefined
+  return bucketDetails?.value?.[selectedBucket.value]?.versioning?.status
+})
+
+const canShowVersions = computed(() =>
+  versioningStatus.value === 'Enabled' || versioningStatus.value === 'Suspended'
+)
+
+const showingVersions = computed(() => showVersions.value && canShowVersions.value)
+
+const itemCount = computed(() => {
+  if (showingVersions.value) {
+    return (versions?.value?.length ?? 0) + (deleteMarkers?.value?.length ?? 0) + (versionPrefixes?.value?.length ?? 0)
+  }
+  return (objects?.value?.length ?? 0) + (prefixes?.value?.length ?? 0)
+})
+
+function versionDelimiter(): string | undefined {
+  return viewMode.value === 'folders' ? '/' : undefined
+}
+
+async function loadVersionsForCurrentContext(prefixOverride?: string) {
+  if (!selectedBucket.value) return
+  const prefix = prefixOverride ?? currentPrefix.value
+  await loadObjectVersions(selectedBucket.value, {
+    prefix,
+    delimiter: versionDelimiter(),
+  })
+}
+
+async function toggleVersionsView() {
+  if (!selectedBucket.value || !canShowVersions.value) return
+  showVersions.value = !showVersions.value
+  if (showVersions.value) {
+    await loadVersionsForCurrentContext()
+  } else {
+    await loadObjects(selectedBucket.value)
+  }
+}
+
+async function refreshCurrentView() {
+  if (!selectedBucket.value) return
+  if (showingVersions.value) {
+    await loadVersionsForCurrentContext()
+  } else {
+    await loadObjects(selectedBucket.value)
+  }
+}
+
+async function handleOpenFolder(prefix: string) {
+  if (!selectedBucket.value) return
+  if (showingVersions.value) {
+    currentPrefix.value = prefix
+    await loadVersionsForCurrentContext(prefix)
+  } else {
+    await navigateToPrefix(prefix)
+  }
+}
+
+async function handleViewModeChange() {
+  await setViewMode(viewMode.value)
+  if (showingVersions.value) {
+    await loadVersionsForCurrentContext()
+  }
+}
+
 // Load objects in a bucket
 async function loadObjects(bucketName: string) {
   error.value = null
+  if (!bucketDetails.value?.[bucketName]) {
+    loadBucketDetails?.(bucketName)
+  }
   await loadObjectsFromComposable(bucketName)
 }
 
@@ -365,10 +451,21 @@ function goBack() {
   objects.value = []
   prefixes.value = []
   currentPrefix.value = ''
+  showVersions.value = false
+  resetVersions?.()
 }
 
 onMounted(() => {
   loadBuckets()
+})
+
+watch(selectedBucket, () => {
+  showVersions.value = false
+  resetVersions?.()
+})
+
+watch(canShowVersions, (canShow) => {
+  if (!canShow) showVersions.value = false
 })
 
 watch(reloadTrigger, () => {
@@ -377,6 +474,8 @@ watch(reloadTrigger, () => {
   objects.value = []
   prefixes.value = []
   currentPrefix.value = ''
+  showVersions.value = false
+  resetVersions?.()
 })
 </script>
 
@@ -391,7 +490,7 @@ watch(reloadTrigger, () => {
             {{ selectedBucket ? selectedBucket : 'S3 Buckets' }}
           </h1>
           <span class="text-sm text-light-muted dark:text-dark-muted">
-            {{ selectedBucket ? `${objects.length + prefixes.length} item(s)` : `${buckets.length} bucket(s)` }}
+            {{ selectedBucket ? `${itemCount} item(s)` : `${buckets.length} bucket(s)` }}
           </span>
         </div>
         
@@ -407,7 +506,7 @@ watch(reloadTrigger, () => {
             v-if="selectedBucket"
             class="p-2 text-blue-500 hover:text-blue-700 hover:bg-light-border dark:hover:bg-dark-border rounded"
             title="Refresh"
-            @click="loadObjects(selectedBucket!)"
+            @click="refreshCurrentView"
           >
             <svg
               class="w-4 h-4"
@@ -469,7 +568,7 @@ watch(reloadTrigger, () => {
             <button
               v-if="index < breadcrumbs.length - 1"
               class="text-blue-500 hover:text-blue-700 hover:underline"
-              @click="navigateToPrefix(crumb.prefix)"
+              @click="handleOpenFolder(crumb.prefix)"
             >
               {{ crumb.label }}
             </button>
@@ -490,12 +589,28 @@ watch(reloadTrigger, () => {
 
         <!-- View Toggle -->
         <div class="flex items-center gap-2">
+          <button
+            v-if="selectedBucket && canShowVersions"
+            type="button"
+            data-testid="toggle-versions"
+            class="px-3 py-1 rounded border text-sm"
+            :class="showingVersions
+              ? 'bg-blue-600 border-blue-600 text-white hover:bg-blue-700'
+              : (settingsStore.darkMode ? 'bg-dark-surface border-dark-border text-dark-text hover:bg-dark-border' : 'bg-white border-light-border text-light-text hover:bg-light-border')"
+            :aria-pressed="showingVersions ? 'true' : 'false'"
+            :aria-label="showingVersions ? 'Hide object versions' : 'Show object versions'"
+            :title="showingVersions ? 'Hide object versions' : 'Show object versions'"
+            @click="toggleVersionsView"
+          >
+            Show versions
+          </button>
           <label class="text-sm text-light-muted dark:text-dark-muted">View:</label>
           <select
             v-model="viewMode"
+            data-testid="view-mode-select"
             class="text-sm border rounded px-2 py-1"
             :class="settingsStore.darkMode ? 'bg-dark-surface border-dark-border text-dark-text' : 'bg-white border-light-border text-light-text'"
-            @change="setViewMode(viewMode)"
+            @change="handleViewModeChange"
           >
             <option value="folders">
               Folders
@@ -602,15 +717,34 @@ watch(reloadTrigger, () => {
       </div>
     </div>
 
+    <!-- Object Versions List (browse-only) -->
+    <S3VersionsList
+      v-if="!loading && selectedBucket && showingVersions"
+      :bucket-name="selectedBucket"
+      :versions="versions"
+      :delete-markers="deleteMarkers"
+      :prefixes="versionPrefixes"
+      :current-prefix="currentPrefix"
+      :loading="versionsLoading"
+      :error="versionsError"
+      :is-truncated="versionsIsTruncated"
+      :page="versionsPage"
+      :has-previous="versionsHasPrevious"
+      :has-next="versionsHasNext"
+      @open-folder="handleOpenFolder"
+      @next-page="loadNextVersionsPage"
+      @previous-page="loadPreviousVersionsPage"
+    />
+
     <!-- Objects List -->
     <S3ObjectsList
-      v-if="!loading && selectedBucket"
+      v-if="!loading && selectedBucket && !showingVersions"
       :bucket-name="selectedBucket"
       :objects="objects"
       :prefixes="prefixes"
       :current-prefix="currentPrefix"
       :uploading="uploading"
-      @open-folder="navigateToPrefix"
+      @open-folder="handleOpenFolder"
       @create-folder="handleCreateFolder"
       @select-object="viewObject"
       @download-object="downloadObject"

@@ -290,6 +290,42 @@ paths:
               schema:
                 $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
 
+  /s3/buckets/{bucket}/versions:
+    get:
+      tags: [S3]
+      summary: List object versions in bucket
+      description: |
+        Returns metadata about all versions of the objects in the specified bucket,
+        including delete markers, with optional prefix/delimiter filtering and
+        cursor-based pagination via keyMarker and versionIdMarker.
+      operationId: listObjectVersions
+      parameters:
+        - $ref: '../common/_parameters.yaml#/components/parameters/BucketPath'
+        - $ref: '../common/_parameters.yaml#/components/parameters/PrefixQuery'
+        - $ref: '../common/_parameters.yaml#/components/parameters/DelimiterQuery'
+        - $ref: '../common/_parameters.yaml#/components/parameters/KeyMarkerQuery'
+        - $ref: '../common/_parameters.yaml#/components/parameters/VersionIdMarkerQuery'
+        - $ref: '../common/_parameters.yaml#/components/parameters/MaxKeysQuery'
+      responses:
+        "200":
+          description: List of object versions
+          content:
+            application/json:
+              schema:
+                $ref: '../common/_components.yaml#/components/schemas/S3ListObjectVersionsOutput'
+        "400":
+          description: Invalid request parameters
+          content:
+            application/json:
+              schema:
+                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '../common/_components.yaml#/components/schemas/ErrorResponse'
+
   /s3/buckets/{bucket}/presign-get:
     post:
       tags: [S3]

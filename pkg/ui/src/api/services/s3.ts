@@ -199,6 +199,57 @@ export class S3Service {
     }
   }
 
+  async listObjectVersions(
+    bucket: string,
+    options?: {
+      prefix?: string
+      delimiter?: string
+      keyMarker?: string
+      versionIdMarker?: string
+      maxKeys?: number
+    }
+  ): Promise<S3ObjectVersionsResult> {
+    const qp = new URLSearchParams()
+    if (options?.prefix) qp.set('prefix', options.prefix)
+    if (options?.delimiter) qp.set('delimiter', options.delimiter)
+    if (options?.keyMarker) qp.set('keyMarker', options.keyMarker)
+    if (options?.versionIdMarker) qp.set('versionIdMarker', options.versionIdMarker)
+    if (options?.maxKeys !== undefined) qp.set('maxKeys', String(options.maxKeys))
+    const qs = qp.toString()
+    const path = `/s3/buckets/${enc(bucket)}/versions${qs ? `?${qs}` : ''}`
+    const response = await restFetch<any>('GET', path)
+
+    const versions: S3ObjectVersion[] = (response?.Versions || []).map((v: any) => ({
+      Key: v.Key || '',
+      VersionId: v.VersionId || '',
+      IsLatest: Boolean(v.IsLatest),
+      LastModified: v.LastModified || '',
+      ETag: v.ETag || '',
+      Size: v.Size !== undefined && v.Size !== null ? Number(v.Size) : 0,
+      StorageClass: v.StorageClass || 'STANDARD',
+      ...(v.Owner ? { Owner: v.Owner } : {}),
+    }))
+
+    const deleteMarkers: S3DeleteMarker[] = (response?.DeleteMarkers || []).map((d: any) => ({
+      Key: d.Key || '',
+      VersionId: d.VersionId || '',
+      IsLatest: Boolean(d.IsLatest),
+      LastModified: d.LastModified || '',
+      ...(d.Owner ? { Owner: d.Owner } : {}),
+    }))
+
+    const commonPrefixes: string[] = (response?.CommonPrefixes || []).map((p: any) => p?.Prefix || '')
+
+    return {
+      versions,
+      deleteMarkers,
+      commonPrefixes,
+      isTruncated: Boolean(response?.IsTruncated),
+      nextKeyMarker: response?.NextKeyMarker || undefined,
+      nextVersionIdMarker: response?.NextVersionIdMarker || undefined,
+    }
+  }
+
   async getObject(bucket: string, key: string): Promise<{
     body: ArrayBuffer
     contentType: string
@@ -346,6 +397,8 @@ export const listObjects = (bucket: string, options?: Parameters<S3Service['list
   s3Service.listObjects(bucket, options)
 export const listObjectsV2 = (bucket: string, options?: Parameters<S3Service['listObjects']>[1]) =>
   s3Service.listObjects(bucket, options)
+export const listObjectVersions = (bucket: string, options?: Parameters<S3Service['listObjectVersions']>[1]) =>
+  s3Service.listObjectVersions(bucket, options)
 export const getObject = (bucket: string, key: string) => s3Service.getObject(bucket, key)
 export const putObject = (bucket: string, key: string, body: string | Uint8Array, contentType?: string) =>
   s3Service.putObject(bucket, key, body, contentType)
@@ -390,6 +443,34 @@ export const putBucketLifecycleConfiguration = (bucket: string, rules: Lifecycle
   s3Service.putBucketLifecycleConfiguration(bucket, rules)
 export const deleteBucketLifecycleConfiguration = (bucket: string) =>
   s3Service.deleteBucketLifecycleConfiguration(bucket)
+
+export interface S3ObjectVersion {
+  Key: string
+  VersionId: string
+  IsLatest: boolean
+  LastModified: string
+  ETag: string
+  Size: number
+  StorageClass: string
+  Owner?: { DisplayName?: string; ID?: string }
+}
+
+export interface S3DeleteMarker {
+  Key: string
+  VersionId: string
+  IsLatest: boolean
+  LastModified: string
+  Owner?: { DisplayName?: string; ID?: string }
+}
+
+export interface S3ObjectVersionsResult {
+  versions: S3ObjectVersion[]
+  deleteMarkers: S3DeleteMarker[]
+  commonPrefixes: string[]
+  isTruncated: boolean
+  nextKeyMarker?: string
+  nextVersionIdMarker?: string
+}
 
 export interface LifecycleRule {
   ID?: string
