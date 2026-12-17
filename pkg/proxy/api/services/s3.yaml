@@ -86,8 +86,11 @@ paths:
       tags: [S3]
       summary: Delete bucket
       description: |
-        Deletes the specified S3 bucket. The bucket must be empty
-        (all objects and versions must be deleted first).
+        Permanently deletes the specified S3 bucket. The bucket is always purged
+        before deletion: all objects, all object versions, and all delete markers
+        are deleted in batches first, then the bucket itself is deleted. No
+        force parameter is required or accepted. Fails with 500 if purging the
+        bucket contents or deleting the bucket fails.
       operationId: deleteBucket
       parameters:
         - $ref: '../common/_parameters.yaml#/components/parameters/BucketPath'

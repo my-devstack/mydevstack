@@ -63,7 +63,7 @@ const title = computed(() => {
         :class="settingsStore.darkMode ? 'text-gray-400' : 'text-gray-500'"
       >
         <template v-if="item?.type === 'bucket'">
-          This will permanently delete the bucket and all its objects. This action cannot be undone.
+          This will permanently delete the bucket and all its objects, versions, and delete markers. This action cannot be undone.
         </template>
         <template v-else-if="item?.type === 'folder'">
           This will permanently delete the folder and all {{ objectCount ?? 0 }} object(s) inside it. This action cannot be undone.
