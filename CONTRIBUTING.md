@@ -149,23 +149,15 @@ Full guide: [`docs/openapi.md`](./docs/openapi.md).
 
 ## Release Process
 
-1. Publish a GitHub Release from `main` with tag `vX.Y.Z` (UI release flow). Auto-generated notes are fine — the workflow parses `by @user in <url>` bullets and ignores `New Contributors` / `Full Changelog`.
-2. The tag push (`push: tags v*`, main-branch tags only) triggers `.github/workflows/release.yml`. Before any build job starts, the `changelog` job:
-   - reads the release body for the tag; if empty or without usable bullets, compares the previous tag with the tag (commits + associated PRs) and writes `release-notes.md`;
-   - runs `node scripts/changelog.mjs upsert --version X.Y.Z --date YYYY-MM-DD --notes-file release-notes.md --file CHANGELOG.md`, then `node scripts/changelog.mjs check --version X.Y.Z --file CHANGELOG.md`;
-   - if `CHANGELOG.md` changed, rebases onto current `main` and commits it directly to `main` as `docs(changelog): add X.Y.Z` with the Actions bot identity.
-3. After validation, the workflow builds binaries + UI, updates the GitHub Release assets/body, and pushes the Docker image as before.
-4. No-overwrite policy: an existing `## [X.Y.Z]` section is preserved verbatim; reruns are idempotent. New sections are inserted above older `## [` sections as `## [X.Y.Z] - YYYY-MM-DD`, with only the non-empty subsections, in order `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
-5. Heuristic mapping (case-insensitive, word-bounded; first match wins): `breaking` / `!:` → `Breaking`; `feat` / `add` / `new` / `support` / `introduce` → `Added`; `fix` / `bug` / `hotfix` / `resolve` / `correct` → `Fixed`; `remove` / `delete` / `drop` / `deprecat` → `Removed`; anything else → `Changed`. Titles stay verbatim.
-6. Failure behavior: missing or empty section, no parseable entries, a rebase conflict, or a rejected push fails the job with an actionable message; build/release jobs do not start. Branch protection must allow the Actions `GITHUB_TOKEN` (`contents: write`) to push to `main`, or the commit step fails.
-
-Manual recovery / dry run (dependency-free Node ESM; tests via `node --test scripts/changelog.test.mjs`):
-
-```bash
-node scripts/changelog.mjs upsert --version X.Y.Z --date YYYY-MM-DD --notes-file release-notes.md --file CHANGELOG.md --dry-run   # inspect only
-node scripts/changelog.mjs upsert --version X.Y.Z --date YYYY-MM-DD --notes-file release-notes.md --file CHANGELOG.md
-node scripts/changelog.mjs check --version X.Y.Z --file CHANGELOG.md
-```
+1. Update `release.json` with new versions
+2. Create a git tag with prefix `v`:
+   ```bash
+   git add release.json
+   git commit -m "Release v1.0.0"
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+3. GitHub Actions will build and push the Docker image
 
 ## Submitting Changes
 

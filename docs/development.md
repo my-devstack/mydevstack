@@ -159,34 +159,6 @@ Binary releases and Docker images are produced by the `v*` tag workflow in [`.gi
 - `mydevstack-proxy-<os>-<arch>` binaries attached to the GitHub Release.
 - Docker image `beabys/mydevstack:<version>` and `beabys/mydevstack:latest` pushed to Docker Hub.
 
-### CHANGELOG automation
-
-Publishing a GitHub Release from the UI creates the `vX.Y.Z` tag that triggers the workflow (`push: tags v*`, main-branch tags only). The `changelog` job runs before both build jobs:
-
-1. Reads the release body for the tag. If empty or without usable bullets, falls back to comparing the previous tag with the tag (commits + associated PRs) and writes `release-notes.md`.
-2. Runs `node scripts/changelog.mjs upsert --version X.Y.Z --date YYYY-MM-DD --notes-file release-notes.md --file CHANGELOG.md`.
-3. Runs `node scripts/changelog.mjs check --version X.Y.Z --file CHANGELOG.md`.
-4. If `CHANGELOG.md` changed, rebases onto current `main`, commits as `docs(changelog): add X.Y.Z` with the Actions bot identity, and pushes to `main`. Build/release jobs start only after validation passes.
-
-Policy:
-
-- An existing `## [X.Y.Z]` section is never rewritten — reruns are idempotent.
-- New sections go above older `## [` sections in Keep-a-Changelog form: `## [X.Y.Z] - YYYY-MM-DD`, with only the non-empty subsections, in order `Added`, `Changed`, `Fixed`, `Removed`, `Breaking`.
-- Titles map heuristically (case-insensitive, word-bounded; first match wins in this order): `breaking` or `!:` → `Breaking`; `feat` / `add` / `new` / `support` / `introduce` → `Added`; `fix` / `bug` / `hotfix` / `resolve` / `correct` → `Fixed`; `remove` / `delete` / `drop` / `deprecat` → `Removed`; anything else → `Changed`. Entry text stays verbatim.
-- GitHub auto-generated bullets are parsed: `by @user in <url>` suffixes are stripped, `New Contributors` and `Full Changelog` lines are ignored. If no entry parses, `upsert` fails.
-- Missing/empty section, zero parseable entries, a rebase conflict, or a rejected push fails the job with an actionable message and blocks build/release. Repo setting required: allow the Actions `GITHUB_TOKEN` (`contents: write`) to push to `main` (branch protection must permit it).
-
-Manual inspection / recovery:
-
-```bash
-node scripts/changelog.mjs upsert --version X.Y.Z --date YYYY-MM-DD --notes-file release-notes.md --file CHANGELOG.md --dry-run   # print only, no write
-node scripts/changelog.mjs upsert --version X.Y.Z --date YYYY-MM-DD --notes-file release-notes.md --file CHANGELOG.md
-node scripts/changelog.mjs check --version X.Y.Z --file CHANGELOG.md
-node --test scripts/changelog.test.mjs
-```
-
-Script is dependency-free Node ESM. Full process: [`../CONTRIBUTING.md#release-process`](../CONTRIBUTING.md#release-process).
-
 See [`upgrade.md`](./upgrade.md) for the upgrade and rollback procedures.
 
 ## PR checklist

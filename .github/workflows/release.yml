@@ -30,135 +30,10 @@ jobs:
             echo "Tag $TAG is not from main branch"
           fi
 
-  changelog:
-    name: Update CHANGELOG
-    runs-on: ubuntu-latest
-    needs: verify-tag
-    if: needs.verify-tag.outputs.is-main == 'true'
-    permissions:
-      contents: write
-
-    steps:
-      - name: Checkout main
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-
-      - name: Determine version and date
-        id: meta
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
-
-      - name: Get previous tag
-        id: prev-tag
-        run: |
-          CURRENT="${{ github.ref_name }}"
-          PREV_TAG=$(git tag --sort=-creatordate --format='%(refname:lstrip=2)' | grep -v -- "$CURRENT" | head -1 || true)
-          echo "previous_tag=$PREV_TAG" >> "$GITHUB_OUTPUT"
-        shell: bash
-
-      - name: Get release notes for tag
-        id: notes
-        uses: actions/github-script@v9
-        env:
-          TAG: ${{ github.ref_name }}
-          PREV_TAG: ${{ steps.prev-tag.outputs.previous_tag }}
-        with:
-          script: |
-            const fs = require('fs');
-            const tag = process.env.TAG;
-            const previousTag = (process.env.PREV_TAG || '').trim();
-            const repoUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}`;
-
-            let notes = '';
-            try {
-              const { data: release } = await github.rest.repos.getReleaseByTag({ ...context.repo, tag });
-              notes = (release.body || '').trim();
-              core.info(`Loaded release body for ${tag} (${notes.length} chars)`);
-            } catch (err) {
-              core.warning(`No GitHub Release found for ${tag}: ${err.message}`);
-            }
-
-            // Mirror scripts/changelog.mjs parsing: ignore New Contributors / Full Changelog.
-            const hasUsableBullet = (text) => {
-              let ignore = false;
-              return text.split(/\r?\n/).some((line) => {
-                const heading = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
-                if (heading) {
-                  ignore = /^(new contributors?|full changelog)\b/i.test(heading[1].trim());
-                  return false;
-                }
-                if (ignore || /\*{0,2}full changelog\b/i.test(line)) return false;
-                return /^\s*[-*+]\s+\S/.test(line);
-              });
-            };
-
-            if (!hasUsableBullet(notes)) {
-              core.info('Release body empty or without usable bullets; generating notes from commits and associated PRs since the previous tag.');
-              notes = '';
-              if (previousTag) {
-                const { data: comparison } = await github.rest.repos.compareCommits({ ...context.repo, base: previousTag, head: tag });
-                const seen = new Set();
-                const bullets = [];
-                for (const commit of comparison.commits || []) {
-                  const { data: associated } = await github.rest.repos.listPullRequestsAssociatedWithCommit({ ...context.repo, commit_sha: commit.sha });
-                  for (const pr of associated) {
-                    if (seen.has(pr.number)) continue;
-                    seen.add(pr.number);
-                    bullets.push(`* [${pr.title}](<${pr.html_url}>) by @${pr.user.login}`);
-                  }
-                }
-                notes = bullets.join('\n');
-                if (notes) notes += '\n\n';
-                notes += `**Full Changelog**: [${previousTag}...${tag}](${repoUrl}/compare/${previousTag}...${tag})`;
-              }
-            }
-
-            fs.writeFileSync('release-notes.md', notes.trim() + '\n');
-            core.info(`Wrote release-notes.md (${notes.trim().length} chars)`);
-
-      - name: Upsert CHANGELOG section
-        run: |
-          node scripts/changelog.mjs upsert \
-            --version "${{ steps.meta.outputs.version }}" \
-            --date "${{ steps.meta.outputs.date }}" \
-            --notes-file release-notes.md \
-            --file CHANGELOG.md
-
-      - name: Validate CHANGELOG section
-        run: node scripts/changelog.mjs check --version "${{ steps.meta.outputs.version }}" --file CHANGELOG.md
-
-      - name: Commit CHANGELOG to main
-        run: |
-          if git diff --quiet -- CHANGELOG.md; then
-            echo "CHANGELOG.md unchanged; no commit needed."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md
-          git commit -m "docs(changelog): add ${{ steps.meta.outputs.version }}"
-          if ! git pull --rebase origin main; then
-            echo "::error::CHANGELOG rebase onto main failed. Resolve the conflict and re-run the release tag; no build/release jobs started."
-            exit 1
-          fi
-          if ! git push origin HEAD:main; then
-            echo "::error::Failed to push CHANGELOG.md to main. Check branch protection and that GITHUB_TOKEN has contents: write, then re-run the release tag."
-            exit 1
-          fi
-
   build-release:
     name: Build Release Binary
     runs-on: ubuntu-latest
-    needs: [verify-tag, changelog]
+    needs: verify-tag
     if: needs.verify-tag.outputs.is-main == 'true'
     strategy:
       matrix:
@@ -222,7 +97,7 @@ jobs:
   build-ui:
     name: Build UI
     runs-on: ubuntu-latest
-    needs: [verify-tag, changelog]
+    needs: verify-tag
     if: needs.verify-tag.outputs.is-main == 'true'
 
     steps:
