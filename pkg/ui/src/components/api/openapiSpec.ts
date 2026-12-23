@@ -54,3 +54,20 @@ export function parseOpenApiSpec(raw: string): OpenApiDocument {
 
   return parsed as OpenApiDocument
 }
+
+/**
+ * Validate an already-parsed OpenAPI document (for example a lazy-loaded service chunk).
+ * Throws a user-readable Error when the value is not an OpenAPI document.
+ */
+export function validateOpenApiDocument(value: unknown): OpenApiDocument {
+  if (!isRecord(value)) {
+    throw new Error('OpenAPI specification must be an object.')
+  }
+  if (typeof value.openapi !== 'string' && typeof value.swagger !== 'string') {
+    throw new Error('OpenAPI specification is missing the "openapi" version field.')
+  }
+  if (value.paths !== undefined && !isRecord(value.paths)) {
+    throw new Error('OpenAPI specification "paths" must be an object.')
+  }
+  return value as OpenApiDocument
+}

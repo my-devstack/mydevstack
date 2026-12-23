@@ -5,7 +5,7 @@ info:
     Proxy API that exposes AWS service operations via HTTP REST endpoints.
     All POST/PUT endpoints accept lowercase JSON keys which are TitleCased
     for AWS SDK compatibility.
-  version: "1.18.0"
+  version: "1.18.2"
   license:
     name: MIT
     url: https://github.com/my-devstack/mydevstack/blob/main/LICENSE

@@ -3,11 +3,15 @@ import vue from '@vitejs/plugin-vue';
 import { resolve } from 'path';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import openapiSpecChunks from './vite-plugins/openapi-spec-chunks';
 
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    openapiSpecChunks({ specPath: resolve(dirname, '../api/openapi.yaml') }),
+  ],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
