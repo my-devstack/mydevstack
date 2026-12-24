@@ -28,13 +28,14 @@ Output is deterministic: bundling the same sources twice produces byte-identical
 
 ## In-app API reference viewer
 
-MyDevStack ships a read-only Redoc viewer for the committed bundle:
+MyDevStack ships a read-only RapiDoc viewer (`<rapi-doc>`) for the committed bundle:
 
 - Open `http://localhost:3000/#/api-docs` (or click the API docs icon in the top bar, next to **About**).
 - Spec source is `pkg/api/openapi.yaml`, read at Vite dev/build time by the `openapi-spec-chunks` plugin (`pkg/ui/vite-plugins/openapi-spec-chunks.ts`). There is no copy of the spec in `pkg/ui/public` and no `/openapi.yaml` proxy endpoint; backend routes are unchanged.
-- Redoc standalone is bundled locally from the `redoc` npm package (`redoc/bundles/redoc.standalone.js`) and lazy-loaded with the `/api-docs` route — no CDN or network request is needed at runtime.
-- The viewer supports light/dark styling, shows loading and parse/init error states, disables download buttons and telemetry, hides the Redocly attribution logo (no CDN request), and uses path-isolated Redoc routing so app hash route `/#/api-docs` remains unchanged.
-- Vite dev allows reading `../api` via `server.fs.allow`; `pnpm run build` includes the viewer and lazy spec chunks in the production bundle. Storybook stories live at `API/OpenApiViewer`.
+- RapiDoc (`rapidoc@15.3.0`, zero runtime dependencies) is loaded from a local Vite static asset (`import rapidocUrl from 'rapidoc?url'` → `dist/assets/rapidoc-min-*.js`). `src/components/api/rapidocLoader.ts` injects one `<script type="module" data-rapidoc-loader>` only when `OpenApiViewer` mounts and waits for `customElements.whenDefined('rapi-doc')`; nothing RapiDoc-related is fetched on other routes. RapiDoc makes no CDN, font, or remote spec request (its script URL is relative, same-origin; the app's pre-existing Google Fonts links in `index.html` are unrelated).
+- The viewer supports light/dark styling (`color-scheme="light|dark"` + brand `theme` following the settings store), shows loading and parse/loader error states, and passes the selected per-tag `OpenApiDocument` as a same-origin JSON `Blob` URL (`spec-url`) that is revoked on spec change and unmount.
+- RapiDoc is configured read-only and route-safe: `show-header="false"`, `allow-spec-url-load="false"`, `allow-spec-file-load="false"`, `allow-spec-file-download="false"`, `allow-try="false"`, `mcp="false"`, `update-route="false"`, `render-style="focused"`, `show-components="true"`, `sort-tags="false"`. `update-route="false"` keeps RapiDoc from writing its own route into the URL; a document-capture click guard also calls `preventDefault()` on same-origin anchor links inside the viewer (without stopping propagation, so RapiDoc's own shadow-DOM click handling still runs) and leaves cross-origin, `target="_blank"` and `download` links alone. App hash route `/#/api-docs` remains unchanged.
+- Vite dev allows reading `../api` via `server.fs.allow`; `pnpm run build` includes the lazy viewer asset and lazy spec chunks in the production bundle. Storybook stories live at `API/OpenApiViewer` (`Default`, `Loading`, `Dark`, `Error`).
 
 ### Lazy delivery architecture (B-14)
 
@@ -46,23 +47,23 @@ The `/api-docs` route no longer imports the full `@openapi?raw` bundle. Instead,
    - `virtual:openapi-service/<id>` — the self-contained sub-spec for that service/tag.
    The plugin is registered in both `vite.config.ts` and `vitest.config.ts`. In the Docker frontend build the plugin still works because `pkg/api/openapi.yaml` is already copied to `/build/ui/pkg/api/openapi.yaml`; no Dockerfile change is needed. The `@openapi?raw` alias remains only for full-bundle contract tests (for example `openapiSpec.test.ts`), not for the `ApiDocs` route.
 3. **Typed loader** — `pkg/ui/src/components/api/openapiServices.ts` exposes `getOpenApiServiceManifest()` and `loadOpenApiService(id)`; the latter validates the lazily loaded chunk with `validateOpenApiDocument` before returning it.
-4. **Service selector** — `ApiDocs.vue` renders an accessible `<label for="api-docs-service-select">Service</label>` + `<select data-testid="api-docs-service-select">`. Options use the manifest service `name` as text and slug `id` as value; the first manifest entry (`Management`) is selected and loaded by default. Changing the selector lazy-loads only the selected service chunk and passes its spec to `OpenApiViewer`/Redoc.
+4. **Service selector** — `ApiDocs.vue` renders an accessible `<label for="api-docs-service-select">Service</label>` + `<select data-testid="api-docs-service-select">`. Options use the manifest service `name` as text and slug `id` as value; the first manifest entry (`Management`) is selected and loaded by default. Changing the selector lazy-loads only the selected service chunk and passes its spec to `OpenApiViewer`/RapiDoc.
    - Loading state: `data-testid="api-docs-loading"` with text `Loading API reference…`.
    - Error state: `data-testid="api-docs-error"` with message at `data-testid="api-docs-error-message"`.
    - A request token ignores stale chunk responses when the user switches services faster than chunks load, and on unmount.
-   - Existing `data-testid="api-docs-view"`, the `API Docs` heading, dark theme, `/#/api-docs` route, and `OpenApiViewer` Redoc internal-link guard behavior are preserved.
+   - Existing `data-testid="api-docs-view"`, the `API Docs` heading, dark theme, `/#/api-docs` route, and `OpenApiViewer` internal-link guard behavior are preserved.
 
 ### Split guarantees
 
 - Every operation (`get`/`put`/`post`/`delete`/`options`/`head`/`patch`/`trace`) from the committed bundle appears in at least one service chunk; untagged operations are grouped under `Other`.
 - Every chunk includes the transitive `#/components/...` `$ref` closure it needs (schemas, parameters, security schemes, including deep component pointers such as `.../properties/X`), cycle-safe; unresolved, unsupported or external `$ref`s throw during split/build. Every `$ref` resolves within its chunk.
-- Top-level `openapi`/`swagger`, `info`, `servers`, `security`, `externalDocs`, the selected top-level tag metadata, and referenced `components.securitySchemes` are preserved. Operation tags are rewritten to the selected chunk tag so Redoc groups operations under that service.
+- Top-level `openapi`/`swagger`, `info`, `servers`, `security`, `externalDocs`, the selected top-level tag metadata, and referenced `components.securitySchemes` are preserved. Operation tags are rewritten to the selected chunk tag so RapiDoc groups operations under that service.
 - Path-level fields (`parameters`, `summary`, `description`, `servers`, ...) are preserved on included paths.
 - Each chunk is strictly smaller than the full bundle; tests assert coverage, ref closure, determinism, no input mutation, and manifest/slug stability.
 
 ### Measured chunk sizes
 
-`pnpm run build` before/after B-14:
+`pnpm run build` before/after B-14 (with Redoc):
 
 | Asset | Before | After |
 |---|---|---|
@@ -70,7 +71,22 @@ The `/api-docs` route no longer imports the full `@openapi?raw` bundle. Instead,
 | Service spec chunks | — (full spec in `ApiDocs`) | 29 lazy chunks, 3.03 kB (`management-*.js`) to 75.13 kB (`api-gateway-*.js`); e.g. `s3-*.js` 39.68 kB, `iam-*.js` 31.06 kB |
 | `redoc.standalone-*.js` | 2,512.02 kB (gzip 737.11 kB) | 2,512.02 kB (gzip 737.11 kB) |
 
-The full OpenAPI bundle is no longer present in the `ApiDocs` chunk (verified by schema-name scan of `dist/assets/ApiDocs-*.js`). The only remaining >500 kB Vite warning is `redoc.standalone-*.js`. **Explicit deferral:** Redoc dependency upgrade/replacement is out of scope for B-14; `chunkSizeWarningLimit` is not raised. Removing that warning requires a separate ticket (upgrade Redoc or replace the standalone bundle).
+The full OpenAPI bundle is no longer present in the `ApiDocs` chunk (verified by schema-name scan of `dist/assets/ApiDocs-*.js`). B-14 deferred the >500 kB warning; B-28 removes it.
+
+### RapiDoc viewer swap (B-28) — measured sizes
+
+`redoc@3.4.1` was replaced with pinned `rapidoc@15.3.0` (zero runtime dependencies). RapiDoc is imported as a Vite static asset (`rapidoc?url`), so Rollup emits it as a plain asset fetched via `<script type="module">` only when the viewer mounts — not as a JS chunk.
+
+| Asset | Before (B-14, Redoc) | After (B-28, RapiDoc) |
+|---|---|---|
+| Viewer JS | `redoc.standalone-*.js` 2,512.02 kB (gzip 737.11 kB) | `rapidoc-min-*.js` 738.78 kB (gzip 199.10 kB) |
+| `ApiDocs-*.js` | 24.07 kB (gzip 8.49 kB) | 24.36 kB (gzip 8.49 kB); includes loader + `<rapi-doc>` wiring, no viewer payload |
+| Lazy spec chunks | 29 chunks, same range | 29 chunks, unchanged range |
+| Vite >500 kB JS chunk warning | `redoc.standalone-*.js` warning | **None** — 0 chunks >500 kB (`index-*.js` 220.45 kB is largest JS chunk) |
+
+- RapiDoc's 738.78 kB is a static asset (738.78 kB raw, 199.10 kB gzip) and is only downloaded on `/#/api-docs` mount. Vite's `chunkSizeWarningLimit` was **not** raised; the warning disappears because the viewer is no longer a JS chunk. Byte size of the viewer asset remains >500 kB raw (739 kB) — accepted limit decision: 0.74 MB raw / 0.20 MB gzip vs 2.5 MB raw / 0.74 MB gzip before, and downloaded only on the API docs route.
+- No CDN or external font/spec request: RapiDoc ships locally and the spec is passed via a same-origin blob URL created from the selected lazy spec chunk. Blob URLs are revoked on spec switch and unmount.
+- The `redoc` dependency, Redoc-specific CDN-logo image guard, and `redoc.standalone` type declaration were removed; no `redoc` reference remains in `pkg/ui/src` or `pkg/ui/package.json`/`pkg/ui/pnpm-lock.yaml`.
 
 ## Conventions
 
@@ -206,4 +222,4 @@ It does not run the full test suite. To undo, unset the config: `git config --un
 
 ## Roadmap
 
-The Go side is now contract-first: the chi route table, models, client and embedded spec are generated from the bundle and guarded by parity plus a freshness check. The UI renders the committed bundle in-app at `/#/api-docs` as lazy per-service chunks (`OpenApiViewer` using bundled Redoc, no `/openapi.yaml` endpoint). Remaining work is the TypeScript client (`openapi-typescript`) and spec versioning; Redoc standalone chunk slimming is deferred to a separate ticket (see above).
+The Go side is now contract-first: the chi route table, models, client and embedded spec are generated from the bundle and guarded by parity plus a freshness check. The UI renders the committed bundle in-app at `/#/api-docs` as lazy per-service chunks (`OpenApiViewer` using locally-served RapiDoc, no `/openapi.yaml` endpoint). Remaining work is the TypeScript client (`openapi-typescript`) and spec versioning.

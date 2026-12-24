@@ -1,191 +1,78 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
 import type { OpenApiDocument } from './openapiSpec'
-
-interface RedocRenderHandle {
-  unmount?: () => void
-}
-
-interface RedocInitOptions {
-  hideDownloadButtons?: boolean
-  disableTelemetry?: boolean
-  router?: 'hash' | 'history'
-  [key: string]: unknown
-}
-
-type RedocInit = (
-  spec: unknown,
-  options?: RedocInitOptions,
-  element?: HTMLElement
-) => RedocRenderHandle | void
-
-interface RedocModuleLike {
-  init?: RedocInit
-  default?: {
-    init?: RedocInit
-  }
-}
+import { loadRapidoc as defaultLoadRapidoc, type RapidocLoader } from './rapidocLoader'
 
 type ViewerState = 'loading' | 'ready' | 'error'
+
+const LIGHT_THEME = '#2563eb'
+const DARK_THEME = '#93c5fd'
 
 const props = withDefaults(defineProps<{
   spec?: OpenApiDocument | null
   parseError?: string | null
   dark?: boolean
-  loadRedoc?: () => Promise<RedocModuleLike>
+  loadRapidoc?: RapidocLoader
 }>(), {
   spec: null,
   parseError: null,
   dark: false,
-  loadRedoc: undefined,
+  loadRapidoc: undefined,
 })
 
-const router = useRouter()
-const route = useRoute()
 const containerRef = ref<HTMLElement | null>(null)
 const state = ref<ViewerState>('loading')
 const errorMessage = ref('')
 
 let renderToken = 0
-let redocHandle: RedocRenderHandle | null = null
-let restoreImageSrcGuard: (() => void) | null = null
+let currentSpecUrl: string | null = null
+let currentElement: HTMLElement | null = null
 
-const REDOC_OPTIONS: RedocInitOptions = {
-  hideDownloadButtons: true,
-  disableTelemetry: true,
-  // Redoc's default hash router treats our app route "#/api-docs" as a Redoc path and renders 404.
-  // History routing starts from the page pathname ("/") and avoids reading the app hash.
-  router: 'history',
-}
-
-const REDOC_CDN_LOGO_MARKER = 'cdn.redoc.ly'
-// 1x1 transparent GIF used so Redoc's attribution <img> never reaches the CDN.
-const BLANK_IMAGE_DATA_URI = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
-
-function sanitizeImageSource(value: unknown): string | null {
-  if (typeof value === 'string' && value.includes(REDOC_CDN_LOGO_MARKER)) {
-    return BLANK_IMAGE_DATA_URI
-  }
-  return null
-}
-
-function installImageSrcGuard() {
-  if (restoreImageSrcGuard || typeof HTMLImageElement === 'undefined' || typeof Element === 'undefined') {
-    return
-  }
-
-  const restoreFns: Array<() => void> = []
-  const imageProto = HTMLImageElement.prototype
-  const srcDescriptor = Object.getOwnPropertyDescriptor(imageProto, 'src')
-
-  if (srcDescriptor?.set && srcDescriptor.configurable !== false) {
+function revokeCurrentSpecUrl() {
+  if (currentSpecUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
     try {
-      Object.defineProperty(imageProto, 'src', {
-        ...srcDescriptor,
-        set(this: HTMLImageElement, value: string) {
-          const replacement = sanitizeImageSource(value)
-          srcDescriptor.set?.call(this, replacement ?? value)
-        },
-      })
-      restoreFns.push(() => {
-        try {
-          Object.defineProperty(imageProto, 'src', srcDescriptor)
-        } catch {
-          // Ignore restoration failures (environment may have replaced the property).
-        }
-      })
+      URL.revokeObjectURL(currentSpecUrl)
     } catch {
-      // Fall back to setAttribute interception below.
+      // Ignore revoke failures (URL may already be released).
     }
   }
-
-  const originalSetAttribute = Element.prototype.setAttribute
-  try {
-    Element.prototype.setAttribute = function (this: Element, name: string, value: string) {
-      const replacement = name?.toLowerCase() === 'src' && this instanceof HTMLImageElement
-        ? sanitizeImageSource(value)
-        : null
-      return originalSetAttribute.call(this, name, replacement ?? value)
-    }
-    restoreFns.push(() => {
-      Element.prototype.setAttribute = originalSetAttribute
-    })
-  } catch {
-    // Keep whatever guards were installed.
-  }
-
-  if (restoreFns.length === 0) return
-  restoreImageSrcGuard = () => {
-    for (const restore of restoreFns) restore()
-    restoreImageSrcGuard = null
-  }
+  currentSpecUrl = null
 }
 
-function disposeRedoc() {
-  if (redocHandle?.unmount) {
-    try {
-      redocHandle.unmount()
-    } catch {
-      // Redoc already unmounted or DOM detached; continue clearing the container.
-    }
-  }
-  redocHandle = null
+function disposeViewer() {
+  currentElement = null
   if (containerRef.value) {
     containerRef.value.replaceChildren()
   }
+  revokeCurrentSpecUrl()
 }
 
-function appRouteHref(): string | null {
-  const fullPath = route?.fullPath
-  if (!router || !fullPath) return null
-  return router.resolve(fullPath).href
+function createSpecUrl(spec: OpenApiDocument): string {
+  const blob = new Blob([JSON.stringify(spec)], { type: 'application/json' })
+  return URL.createObjectURL(blob)
 }
 
-function appRouteHash(): string {
-  const href = appRouteHref()
-  if (href && href.includes('#')) {
-    return href.slice(href.indexOf('#'))
-  }
-  if (route?.fullPath) {
-    return `#${route.fullPath.startsWith('/') ? route.fullPath : `/${route.fullPath}`}`
-  }
-  return window.location.hash
+function applyThemeAttributes(element: HTMLElement) {
+  element.setAttribute('color-scheme', props.dark ? 'dark' : 'light')
+  element.setAttribute('theme', props.dark ? DARK_THEME : LIGHT_THEME)
 }
 
-function appCleanUrl(): string {
-  const href = appRouteHref()
-  if (href) {
-    try {
-      return new URL(href, window.location.origin).href
-    } catch {
-      // Fall through to the current URL when the router href cannot be resolved.
-    }
-  }
-  return window.location.href
-}
-
-function navigateRedocWithoutLeavingApp(url: URL) {
-  const appUrl = appCleanUrl()
-  const appHash = appRouteHash()
-  const state = window.history.state
-  // Keep the app route hash (from Vue Router, never from a possibly polluted window.location)
-  // in the temporary URL so Vue Router's global popstate listener resolves the same route
-  // while Redoc reads the target pathname.
-  const redocLocation = `${url.pathname}${url.search}${appHash || url.hash}`
-
-  try {
-    window.history.replaceState(state, '', redocLocation)
-    window.dispatchEvent(new PopStateEvent('popstate', { state }))
-  } catch {
-    // If synthetic navigation fails, leave the app URL untouched.
-  } finally {
-    try {
-      window.history.replaceState(state, '', appUrl)
-    } catch {
-      // Ignore restoration failures.
-    }
-  }
+function createRapidocElement(specUrl: string): HTMLElement {
+  const element = document.createElement('rapi-doc')
+  element.setAttribute('data-testid', 'openapi-viewer-rapidoc')
+  element.setAttribute('spec-url', specUrl)
+  element.setAttribute('show-header', 'false')
+  element.setAttribute('allow-spec-url-load', 'false')
+  element.setAttribute('allow-spec-file-load', 'false')
+  element.setAttribute('allow-spec-file-download', 'false')
+  element.setAttribute('allow-try', 'false')
+  element.setAttribute('mcp', 'false')
+  element.setAttribute('update-route', 'false')
+  element.setAttribute('render-style', 'focused')
+  element.setAttribute('show-components', 'true')
+  element.setAttribute('sort-tags', 'false')
+  applyThemeAttributes(element)
+  return element
 }
 
 function findAnchor(event: MouseEvent): HTMLAnchorElement | null {
@@ -205,21 +92,30 @@ function findAnchor(event: MouseEvent): HTMLAnchorElement | null {
   return null
 }
 
+function eventInsideViewer(event: MouseEvent, viewer: HTMLElement): boolean {
+  const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+  if (path.includes(viewer)) return true
+  const target = event.target
+  if (typeof Node !== 'undefined' && target instanceof Node) {
+    return viewer.contains(target)
+  }
+  return false
+}
+
 function handleDocumentClick(event: MouseEvent) {
   const viewer = containerRef.value
   if (!viewer) return
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return
   }
+  if (!eventInsideViewer(event, viewer)) return
 
   const anchor = findAnchor(event)
   if (!anchor) return
-  // Document-level capture also sees links outside the viewer; ignore those.
-  if (!viewer.contains(anchor)) return
   if (anchor.target === '_blank' || anchor.hasAttribute('download')) return
 
   const rawHref = anchor.getAttribute('href')
-  if (!rawHref || rawHref.startsWith('#')) return
+  if (!rawHref) return
 
   let url: URL
   try {
@@ -229,22 +125,15 @@ function handleDocumentClick(event: MouseEvent) {
   }
   if (url.origin !== window.location.origin) return
 
-  // Redoc history links use root pathnames (e.g. /management). Prevent native navigation
-  // before Redoc/Vue Router/browser see it; route stays on /#/api-docs.
+  // RapiDoc uses in-viewer anchors/navigation; block the browser's default
+  // URL navigation so the app hash route (/#/api-docs) is never clobbered,
+  // while letting RapiDoc's own shadow-DOM click handlers still run.
   event.preventDefault()
-  event.stopImmediatePropagation()
-  navigateRedocWithoutLeavingApp(url)
-}
-
-function resolveInit(module: RedocModuleLike | undefined): RedocInit | null {
-  if (typeof module?.init === 'function') return module.init
-  if (typeof module?.default?.init === 'function') return module.default.init
-  return null
 }
 
 async function initializeViewer() {
   const token = ++renderToken
-  disposeRedoc()
+  disposeViewer()
 
   if (props.parseError) {
     state.value = 'error'
@@ -262,43 +151,45 @@ async function initializeViewer() {
   errorMessage.value = ''
 
   try {
-    const module = props.loadRedoc
-      ? await props.loadRedoc()
-      : await import('redoc/bundles/redoc.standalone.js')
+    const loader = props.loadRapidoc ?? defaultLoadRapidoc
+    await loader()
 
     if (token !== renderToken) return
 
-    const init = resolveInit(module)
-    if (!init) {
-      throw new Error('Redoc renderer is unavailable.')
-    }
-
-    const element = containerRef.value
-    if (!element) {
+    const container = containerRef.value
+    if (!container) {
       throw new Error('Viewer container is unavailable.')
     }
 
-    installImageSrcGuard()
-    const handle = init(props.spec, { ...REDOC_OPTIONS }, element) || null
+    const specUrl = createSpecUrl(props.spec)
     if (token !== renderToken) {
-      handle?.unmount?.()
+      URL.revokeObjectURL(specUrl)
       return
     }
 
-    redocHandle = handle
+    const element = createRapidocElement(specUrl)
+    currentSpecUrl = specUrl
+    currentElement = element
+    container.replaceChildren(element)
     state.value = 'ready'
   } catch (error) {
     if (token !== renderToken) return
     state.value = 'error'
     errorMessage.value = error instanceof Error && error.message
       ? error.message
-      : 'Failed to initialize the Redoc API viewer.'
+      : 'Failed to initialize the RapiDoc API viewer.'
+  }
+}
+
+function updateTheme() {
+  if (currentElement) {
+    applyThemeAttributes(currentElement)
   }
 }
 
 onMounted(() => {
-  // Capture at document level so Redoc's own delegated click handlers (and React root
-  // listeners) cannot run before the interception, regardless of listener attach order.
+  // Capture at document level so link navigation inside RapiDoc's shadow DOM
+  // cannot change window.location before we guard it.
   document.addEventListener('click', handleDocumentClick, true)
   void initializeViewer()
 })
@@ -310,12 +201,17 @@ watch(
   }
 )
 
+watch(
+  () => props.dark,
+  () => {
+    updateTheme()
+  }
+)
+
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleDocumentClick, true)
   renderToken += 1
-  disposeRedoc()
-  restoreImageSrcGuard?.()
-  restoreImageSrcGuard = null
+  disposeViewer()
 })
 </script>
 
@@ -361,7 +257,7 @@ onBeforeUnmount(() => {
 
     <div
       ref="containerRef"
-      class="openapi-viewer__redoc"
+      class="openapi-viewer__rapidoc"
       data-testid="openapi-viewer-content"
     />
   </section>
@@ -377,30 +273,21 @@ onBeforeUnmount(() => {
 .openapi-viewer--light {
   --bg-color: #ffffff;
   --text-color-primary: #111827;
-  --text-color-secondary: #4b5563;
-  --text-color-description: #4b5563;
-  --border-color-primary: #e5e7eb;
-  --border-color-secondary: #e5e7eb;
-  --color-primary-base: #2563eb;
 }
 
 .openapi-viewer--dark {
   --bg-color: #1f2937;
   --text-color-primary: #f9fafb;
-  --text-color-secondary: #d1d5db;
-  --text-color-description: #d1d5db;
-  --border-color-primary: #374151;
-  --border-color-secondary: #374151;
-  --color-primary-base: #93c5fd;
 }
 
-.openapi-viewer__redoc {
+.openapi-viewer__rapidoc {
   min-height: 200px;
 }
 
-/* Hide Redoc's attribution footer (its img src is also sanitized away from CDN above). */
-.openapi-viewer__redoc :deep(a[href="https://redocly.com/redoc/"]),
-.openapi-viewer__redoc :deep(img[alt="redocly logo"]) {
-  display: none !important;
+.openapi-viewer__rapidoc :deep(rapi-doc) {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 190px);
+  min-height: 480px;
 }
 </style>

@@ -52,7 +52,7 @@
     "axios": "^1.0.0",
     "js-yaml": "^4.1.1",
     "pinia": "^2.0.0",
-    "redoc": "3.4.1",
+    "rapidoc": "15.3.0",
     "storybook": "^8.6.0",
     "vue": "^3.5.0",
     "vue-router": "^4.0.0"

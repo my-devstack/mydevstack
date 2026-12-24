@@ -67,7 +67,13 @@ export const Default: Story = {}
 
 export const Loading: Story = {
   args: {
-    loadRedoc: pendingLoader,
+    loadRapidoc: pendingLoader,
+  },
+}
+
+export const Dark: Story = {
+  args: {
+    dark: true,
   },
 }
 
