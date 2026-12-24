@@ -35,6 +35,10 @@ func (a *RDSAdapter) DeleteDBInstance(ctx context.Context, input *rds.DeleteDBIn
 	return a.client.DeleteDBInstance(ctx, input)
 }
 
+func (a *RDSAdapter) DescribeDBSubnetGroups(ctx context.Context, input *rds.DescribeDBSubnetGroupsInput) (*rds.DescribeDBSubnetGroupsOutput, error) {
+	return a.client.DescribeDBSubnetGroups(ctx, input)
+}
+
 func (a *RDSAdapter) DescribeDBEngineVersions(ctx context.Context, input *rds.DescribeDBEngineVersionsInput) (*rds.DescribeDBEngineVersionsOutput, error) {
 	return a.client.DescribeDBEngineVersions(ctx, input)
 }

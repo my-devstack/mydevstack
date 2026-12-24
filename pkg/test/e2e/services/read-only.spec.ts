@@ -106,6 +106,7 @@ test.describe('read-only contract (isolated proxy on :8091)', () => {
     roProc = spawn(RO_BINARY, [], {
       env: {
         ...process.env,
+        MCP_ENABLED: 'false',
         PROXY_PORT: String(RO_PORT),
         READ_ONLY_MODE: 'true',
         AWS_ENDPOINT: 'http://localhost:4566',

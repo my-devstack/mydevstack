@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.1.3",
   "scripts": {
     "test:e2e": "playwright test",
-    "test:mcp": "node --test mcp/mcp-smoke.test.mjs"
+    "test:mcp": "node --test mcp/mcp-smoke.test.mjs mcp/mcp-services.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

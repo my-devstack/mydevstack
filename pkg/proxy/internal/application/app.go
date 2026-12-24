@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -43,12 +42,9 @@ func NewContainer(ctx context.Context, wg *errgroup.Group, cfg *configloader.Con
 
 	// MCP service registry + adapter (tools delegate only to internal/mcp)
 	mcpRegistry := mcpservice.NewRegistry(cfg.ReadOnlyMode)
-	if err := mcpservice.RegisterS3(mcpRegistry, svc); err != nil {
-		return nil, fmt.Errorf("register S3 MCP tools: %w", err)
-	}
 	mcpServer := mcpadapter.NewServer(mcpRegistry)
-	if err := mcpadapter.RegisterS3Tools(mcpServer); err != nil {
-		return nil, fmt.Errorf("register S3 MCP adapter tools: %w", err)
+	if err := registerMCPServices(mcpRegistry, svc, mcpServer); err != nil {
+		return nil, err
 	}
 
 	return &Container{

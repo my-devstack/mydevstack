@@ -1,0 +1,48 @@
+package application
+
+import (
+	"fmt"
+
+	mcpadapter "github.com/my-devstack/mydevstack/pkg/proxy/internal/adapters/mcp"
+	mcpservice "github.com/my-devstack/mydevstack/pkg/proxy/internal/mcp"
+	"github.com/my-devstack/mydevstack/pkg/proxy/internal/ports"
+)
+
+// mcpServiceRegistration pairs a service's MCP domain registration with its
+// transport adapter tool registration.
+type mcpServiceRegistration struct {
+	service    string
+	register   func(*mcpservice.Registry, ports.ProxyService) error
+	adapterFor func(*mcpadapter.Server) error
+}
+
+// mcpServiceRegistrations is the single source of truth for MCP service
+// registrations in NewContainer.
+var mcpServiceRegistrations = []mcpServiceRegistration{
+	{"S3", mcpservice.RegisterS3, mcpadapter.RegisterS3Tools},
+	{"API Gateway", mcpservice.RegisterAPIGateway, mcpadapter.RegisterAPIGatewayTools},
+	{"DynamoDB", mcpservice.RegisterDynamoDB, mcpadapter.RegisterDynamoDBTools},
+	{"DynamoDB Streams", mcpservice.RegisterDynamoDBStreams, mcpadapter.RegisterDynamoDBStreamsTools},
+	{"MSK", mcpservice.RegisterMSK, mcpadapter.RegisterMSKTools},
+	{"CloudFormation", mcpservice.RegisterCloudFormation, mcpadapter.RegisterCloudFormationTools},
+	{"RDS", mcpservice.RegisterRDS, mcpadapter.RegisterRDSTools},
+	{"SNS", mcpservice.RegisterSNS, mcpadapter.RegisterSNSTools},
+	{"SSM", mcpservice.RegisterSSM, mcpadapter.RegisterSSMTools},
+	{"ECS", mcpservice.RegisterECS, mcpadapter.RegisterECSTools},
+}
+
+// registerMCPServices registers every service's MCP domain tools and adapter
+// tools. Failures are wrapped with the service name.
+func registerMCPServices(registry *mcpservice.Registry, proxy ports.ProxyService, server *mcpadapter.Server) error {
+	for _, reg := range mcpServiceRegistrations {
+		if err := reg.register(registry, proxy); err != nil {
+			return fmt.Errorf("register %s MCP tools: %w", reg.service, err)
+		}
+	}
+	for _, reg := range mcpServiceRegistrations {
+		if err := reg.adapterFor(server); err != nil {
+			return fmt.Errorf("register %s MCP adapter tools: %w", reg.service, err)
+		}
+	}
+	return nil
+}
