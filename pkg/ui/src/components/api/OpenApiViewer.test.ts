@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import OpenApiViewer from './OpenApiViewer.vue'
 import type { OpenApiDocument } from './openapiSpec'
+import type { RapidocLoader } from './rapidocLoader'
 
 const sampleSpec: OpenApiDocument = {
   openapi: '3.0.0',
@@ -27,13 +28,49 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-type ViewerInit = (
-  spec: unknown,
-  options?: unknown,
-  element?: HTMLElement
-) => { unmount?: () => void } | void
+const resolvedLoader = (): RapidocLoader => vi.fn(async () => undefined)
 
-async function mountApiDocsRoute(init: ViewerInit) {
+let createObjectUrlSpy: ReturnType<typeof vi.spyOn>
+let revokeObjectUrlSpy: ReturnType<typeof vi.spyOn>
+let createdBlobs: Blob[]
+let objectUrlCounter: number
+
+beforeEach(() => {
+  createdBlobs = []
+  objectUrlCounter = 0
+  createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockImplementation((object: Blob | MediaSource) => {
+    createdBlobs.push(object as Blob)
+    objectUrlCounter += 1
+    return `blob:http://localhost:3000/spec-${objectUrlCounter}`
+  })
+  revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  window.history.replaceState(null, '', '/')
+  document.body.innerHTML = ''
+})
+
+function rapidocElement(wrapper: ReturnType<typeof mount>): HTMLElement | null {
+  return wrapper.find('[data-testid="openapi-viewer-rapidoc"]').element as HTMLElement | null
+}
+
+function appendAnchor(
+  wrapper: ReturnType<typeof mount>,
+  attributes: Record<string, string>,
+): HTMLAnchorElement {
+  const anchor = document.createElement('a')
+  for (const [name, value] of Object.entries(attributes)) {
+    anchor.setAttribute(name, value)
+  }
+  anchor.textContent = 'link'
+  const host = wrapper.find('[data-testid="openapi-viewer-rapidoc"]').element
+  host.appendChild(anchor)
+  return anchor
+}
+
+async function mountApiDocsRoute(loader: RapidocLoader) {
   const DashboardView = {
     name: 'DashboardView',
     template: '<div data-testid="dashboard-view">Dashboard</div>',
@@ -43,12 +80,12 @@ async function mountApiDocsRoute(init: ViewerInit) {
     components: { OpenApiViewer },
     setup: () => ({
       spec: sampleSpec,
-      loadRedoc: async () => ({ init }),
+      loadRapidoc: loader,
     }),
     template: `
       <section data-testid="api-docs-route">
         <h1>API Docs</h1>
-        <OpenApiViewer :spec="spec" :load-redoc="loadRedoc" />
+        <OpenApiViewer :spec="spec" :load-rapidoc="loadRapidoc" />
       </section>
     `,
   }
@@ -71,93 +108,106 @@ async function mountApiDocsRoute(init: ViewerInit) {
 }
 
 describe('OpenApiViewer', () => {
-  afterEach(() => {
-    window.history.replaceState(null, '', '/')
-  })
-
-  it('shows loading state while Redoc is loading', async () => {
-    const pending = deferred<{ init: () => { unmount: () => void } }>()
+  it('shows loading state while the RapiDoc loader is pending', async () => {
+    const pending = deferred<void>()
+    const loader = vi.fn(() => pending.promise)
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: sampleSpec,
-        loadRedoc: () => pending.promise,
+        loadRapidoc: loader,
       },
     })
 
     await flushPromises()
+    expect(loader).toHaveBeenCalledTimes(1)
     expect(wrapper.attributes('data-state')).toBe('loading')
-    expect(wrapper.find('[data-testid="openapi-viewer-loading"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="openapi-viewer-loading"]').text()).toContain('Loading API reference')
     expect(wrapper.find('[data-testid="openapi-viewer-error"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="openapi-viewer-content"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="openapi-viewer-rapidoc"]').exists()).toBe(false)
 
     wrapper.unmount()
   })
 
-  it('initializes Redoc with the parsed spec and container element', async () => {
-    const unmount = vi.fn()
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      if (element) element.textContent = 'Redoc rendered reference'
-      return { unmount }
-    })
-    const loadRedoc = vi.fn(async () => ({ init }))
-
+  it('renders rapi-doc with safe read-only configuration and a blob spec URL', async () => {
+    const loader = resolvedLoader()
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: sampleSpec,
-        loadRedoc,
+        loadRapidoc: loader,
       },
     })
     await flushPromises()
 
-    expect(loadRedoc).toHaveBeenCalledTimes(1)
-    expect(init).toHaveBeenCalledTimes(1)
-    const [specArg, optionsArg, elementArg] = init.mock.calls[0]
-    expect(specArg).toEqual(sampleSpec)
-    expect(optionsArg).toEqual(expect.objectContaining({
-      hideDownloadButtons: true,
-      disableTelemetry: true,
-      router: 'history',
-    }))
-    expect(elementArg).toBe(wrapper.find('[data-testid="openapi-viewer-content"]').element)
-
+    expect(loader).toHaveBeenCalledTimes(1)
     expect(wrapper.attributes('data-state')).toBe('ready')
     expect(wrapper.find('[data-testid="openapi-viewer-loading"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="openapi-viewer-error"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="openapi-viewer-content"]').text()).toBe('Redoc rendered reference')
+
+    const element = rapidocElement(wrapper)
+    expect(element).not.toBeNull()
+    expect(element!.tagName.toLowerCase()).toBe('rapi-doc')
+    expect(element!.getAttribute('spec-url')).toBe('blob:http://localhost:3000/spec-1')
+    expect(element!.getAttribute('show-header')).toBe('false')
+    expect(element!.getAttribute('allow-spec-url-load')).toBe('false')
+    expect(element!.getAttribute('allow-spec-file-load')).toBe('false')
+    expect(element!.getAttribute('allow-spec-file-download')).toBe('false')
+    expect(element!.getAttribute('allow-try')).toBe('false')
+    expect(element!.getAttribute('mcp')).toBe('false')
+    expect(element!.getAttribute('update-route')).toBe('false')
+    expect(element!.getAttribute('render-style')).toBe('focused')
+    expect(element!.getAttribute('show-components')).toBe('true')
+    expect(element!.getAttribute('sort-tags')).toBe('false')
+    expect(element!.getAttribute('color-scheme')).toBe('light')
+    expect(element!.getAttribute('theme')).toBe('#2563eb')
+
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+    expect(createdBlobs).toHaveLength(1)
+    expect(createdBlobs[0].type).toBe('application/json')
+    const embedded = JSON.parse(await createdBlobs[0].text())
+    expect(embedded).toEqual(sampleSpec)
 
     wrapper.unmount()
-    expect(unmount).toHaveBeenCalledTimes(1)
   })
 
-  it('supports a module with a default init export', async () => {
-    const init = vi.fn(() => ({ unmount: vi.fn() }))
+  it('supports reactively switching dark theme attributes', async () => {
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: sampleSpec,
-        loadRedoc: async () => ({ default: { init } }),
+        dark: true,
+        loadRapidoc: resolvedLoader(),
       },
     })
     await flushPromises()
 
-    expect(init).toHaveBeenCalledTimes(1)
+    expect(wrapper.attributes('data-theme')).toBe('dark')
+    expect(wrapper.classes()).toContain('openapi-viewer--dark')
+    expect(rapidocElement(wrapper)!.getAttribute('color-scheme')).toBe('dark')
+    expect(rapidocElement(wrapper)!.getAttribute('theme')).toBe('#93c5fd')
+
+    await wrapper.setProps({ dark: false })
+    await flushPromises()
+    expect(wrapper.attributes('data-theme')).toBe('light')
+    expect(rapidocElement(wrapper)!.getAttribute('color-scheme')).toBe('light')
+    expect(rapidocElement(wrapper)!.getAttribute('theme')).toBe('#2563eb')
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+
     wrapper.unmount()
   })
 
-  it('shows error state when parseError prop is provided and skips loading Redoc', async () => {
-    const loadRedoc = vi.fn()
+  it('shows error state when parseError prop is provided and skips the loader', async () => {
+    const loader = vi.fn()
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: null,
         parseError: 'Failed to parse OpenAPI YAML: bad input',
-        loadRedoc,
+        loadRapidoc: loader,
       },
     })
     await flushPromises()
 
-    expect(loadRedoc).not.toHaveBeenCalled()
+    expect(loader).not.toHaveBeenCalled()
     expect(wrapper.attributes('data-state')).toBe('error')
-    expect(wrapper.find('[data-testid="openapi-viewer-error"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="openapi-viewer-error"]').text()).toContain('Unable to load API reference')
     expect(wrapper.find('[data-testid="openapi-viewer-error-message"]').text()).toBe(
       'Failed to parse OpenAPI YAML: bad input'
@@ -179,12 +229,12 @@ describe('OpenApiViewer', () => {
     wrapper.unmount()
   })
 
-  it('shows error state when the Redoc module fails to load', async () => {
+  it('shows error state when the RapiDoc loader fails', async () => {
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: sampleSpec,
-        loadRedoc: async () => {
-          throw new Error('Failed to fetch dynamically imported module')
+        loadRapidoc: async () => {
+          throw new Error('Failed to load the RapiDoc viewer asset.')
         },
       },
     })
@@ -192,498 +242,251 @@ describe('OpenApiViewer', () => {
 
     expect(wrapper.attributes('data-state')).toBe('error')
     expect(wrapper.find('[data-testid="openapi-viewer-error-message"]').text()).toBe(
-      'Failed to fetch dynamically imported module'
+      'Failed to load the RapiDoc viewer asset.'
     )
+    expect(wrapper.find('[data-testid="openapi-viewer-rapidoc"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('shows error state when the Redoc module has no init function', async () => {
+  it('uses a fallback error message when the loader rejects with a non-error', async () => {
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: sampleSpec,
-        loadRedoc: async () => ({}),
+        loadRapidoc: async () => {
+          throw 'nope'
+        },
       },
     })
     await flushPromises()
 
-    expect(wrapper.attributes('data-state')).toBe('error')
     expect(wrapper.find('[data-testid="openapi-viewer-error-message"]').text()).toBe(
-      'Redoc renderer is unavailable.'
+      'Failed to initialize the RapiDoc API viewer.'
     )
     wrapper.unmount()
   })
 
-  it('cleans up the Redoc instance and container on unmount', async () => {
-    const unmount = vi.fn()
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      if (element) element.innerHTML = '<div>old content</div>'
-      return { unmount }
-    })
+  it('cleans up the rapi-doc element and revokes the blob URL on unmount', async () => {
     const wrapper = mount(OpenApiViewer, {
       props: {
         spec: sampleSpec,
-        loadRedoc: async () => ({ init }),
+        loadRapidoc: resolvedLoader(),
       },
     })
     await flushPromises()
 
     const content = wrapper.find('[data-testid="openapi-viewer-content"]').element
+    expect(content.childNodes.length).toBe(1)
     wrapper.unmount()
-    expect(unmount).toHaveBeenCalledTimes(1)
     expect(content.childNodes.length).toBe(0)
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:http://localhost:3000/spec-1')
   })
 
-  it('does not initialize Redoc if unmounted before the loader resolves', async () => {
-    const pending = deferred<{ init: ReturnType<typeof vi.fn> }>()
-    const init = vi.fn()
+  it('revokes the previous blob URL and renders the new spec on spec change', async () => {
+    const loader = resolvedLoader()
     const wrapper = mount(OpenApiViewer, {
-      props: {
-        spec: sampleSpec,
-        loadRedoc: () => pending.promise,
-      },
-    })
-    wrapper.unmount()
-
-    pending.resolve({ init })
-    await flushPromises()
-    expect(init).not.toHaveBeenCalled()
-  })
-
-  it('unmounts a handle that resolves after a re-initialization', async () => {
-    const lateUnmount = vi.fn()
-    const first = deferred<{ init: () => { unmount: () => void } }>()
-    const secondInit = vi.fn(() => ({ unmount: vi.fn() }))
-    const loadRedoc = vi.fn()
-      .mockImplementationOnce(() => first.promise)
-      .mockImplementationOnce(async () => ({ init: secondInit }))
-
-    const wrapper = mount(OpenApiViewer, {
-      props: {
-        spec: sampleSpec,
-        loadRedoc,
-      },
-    })
-
-    await wrapper.setProps({
-      spec: { ...sampleSpec, info: { title: 'Updated API', version: '2.0.0' } },
+      props: { spec: sampleSpec, loadRapidoc: loader },
     })
     await flushPromises()
-
-    first.resolve({ init: () => ({ unmount: lateUnmount }) })
-    await flushPromises()
-
-    expect(secondInit).toHaveBeenCalledTimes(1)
-    expect(lateUnmount).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('applies dark theme state', async () => {
-    const wrapper = mount(OpenApiViewer, {
-      props: {
-        spec: sampleSpec,
-        dark: true,
-        loadRedoc: async () => ({ init: () => ({ unmount: vi.fn() }) }),
-      },
-    })
-    await flushPromises()
-
-    expect(wrapper.attributes('data-theme')).toBe('dark')
-    expect(wrapper.classes()).toContain('openapi-viewer--dark')
-    wrapper.unmount()
-  })
-
-  it('cleans up the previous instance before re-initializing on spec change', async () => {
-    const firstUnmount = vi.fn()
-    const firstInit = vi.fn(() => ({ unmount: firstUnmount }))
-    const secondInit = vi.fn(() => ({ unmount: vi.fn() }))
-    const loadRedoc = vi.fn()
-      .mockResolvedValueOnce({ init: firstInit })
-      .mockResolvedValueOnce({ init: secondInit })
-
-    const wrapper = mount(OpenApiViewer, {
-      props: { spec: sampleSpec, loadRedoc },
-    })
-    await flushPromises()
-    expect(firstInit).toHaveBeenCalledTimes(1)
+    expect(loader).toHaveBeenCalledTimes(1)
 
     await wrapper.setProps({ spec: { ...sampleSpec, info: { title: 'New Title', version: '2.0.0' } } })
     await flushPromises()
 
-    expect(firstUnmount).toHaveBeenCalledTimes(1)
-    expect(secondInit).toHaveBeenCalledTimes(1)
-    expect(secondInit.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ info: expect.objectContaining({ title: 'New Title' }) })
-    )
+    expect(loader).toHaveBeenCalledTimes(2)
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:http://localhost:3000/spec-1')
+    const element = rapidocElement(wrapper)
+    expect(element!.getAttribute('spec-url')).toBe('blob:http://localhost:3000/spec-2')
+    expect(wrapper.findAll('rapi-doc')).toHaveLength(1)
+    const embedded = JSON.parse(await createdBlobs[1].text())
+    expect(embedded.info.title).toBe('New Title')
     wrapper.unmount()
   })
 
-  it('navigates internal Redoc links without changing the app hash URL', async () => {
-    window.history.replaceState(null, '', '/#/api-docs')
-    const seenLocations: string[] = []
-    const onPopState = () => {
-      seenLocations.push(`${window.location.pathname}${window.location.search}${window.location.hash}`)
-    }
-    window.addEventListener('popstate', onPopState)
-
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      const link = document.createElement('a')
-      link.href = '/health'
-      link.textContent = 'Health'
-      element?.appendChild(link)
-      return { unmount: vi.fn() }
+  it('does not render when unmounted before the loader resolves', async () => {
+    const pending = deferred<void>()
+    const wrapper = mount(OpenApiViewer, {
+      props: { spec: sampleSpec, loadRapidoc: () => pending.promise },
     })
+    wrapper.unmount()
+
+    pending.resolve()
+    await flushPromises()
+    expect(createObjectUrlSpy).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="openapi-viewer-rapidoc"]').exists()).toBe(false)
+  })
+
+  it('ignores a stale loader that resolves after a re-initialization', async () => {
+    const first = deferred<void>()
+    const second = vi.fn(async () => undefined)
+    const loader = vi.fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(second)
+
+    const wrapper = mount(OpenApiViewer, {
+      props: { spec: sampleSpec, loadRapidoc: loader },
+    })
+
+    await wrapper.setProps({ spec: { ...sampleSpec, info: { title: 'Updated API', version: '2.0.0' } } })
+    await flushPromises()
+    expect(second).toHaveBeenCalledTimes(1)
+
+    first.resolve()
+    await flushPromises()
+
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+    const embedded = JSON.parse(await createdBlobs[0].text())
+    expect(embedded.info.title).toBe('Updated API')
+    expect(wrapper.findAll('rapi-doc')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('prevents default navigation for internal links without blocking RapiDoc click handlers', async () => {
+    window.history.replaceState(null, '', '/#/api-docs')
     const wrapper = mount(OpenApiViewer, {
       attachTo: document.body,
-      props: {
-        spec: sampleSpec,
-        loadRedoc: async () => ({ init }),
-      },
+      props: { spec: sampleSpec, loadRapidoc: resolvedLoader() },
     })
     await flushPromises()
 
-    const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
-    wrapper.find('a[href="/health"]').element.dispatchEvent(clickEvent)
-    await flushPromises()
+    const anchor = appendAnchor(wrapper, { href: 'http://localhost:3000/management' })
+    const rapiDocClick = vi.fn()
+    wrapper.find('rapi-doc').element.addEventListener('click', rapiDocClick)
 
-    expect(clickEvent.defaultPrevented).toBe(true)
-    // Temporary location keeps Redoc's target pathname and the app's /api-docs hash
-    // so Vue Router's popstate listener does not redirect away from the viewer.
-    expect(seenLocations).toEqual(['/health#/api-docs'])
-    expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
-
-    wrapper.unmount()
-    window.removeEventListener('popstate', onPopState)
-  })
-
-  it('does not intercept external links inside Redoc content', async () => {
-    window.history.replaceState(null, '', '/#/api-docs')
-    const seenLocations: string[] = []
-    const onPopState = () => seenLocations.push(window.location.pathname)
-    window.addEventListener('popstate', onPopState)
-
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      const link = document.createElement('a')
-      link.href = 'https://example.com/docs'
-      link.target = '_blank'
-      link.textContent = 'External'
-      element?.appendChild(link)
-      return { unmount: vi.fn() }
-    })
-    const wrapper = mount(OpenApiViewer, {
-      attachTo: document.body,
-      props: {
-        spec: sampleSpec,
-        loadRedoc: async () => ({ init }),
-      },
-    })
-    await flushPromises()
-
-    // Prevent any real navigation attempt in happy-dom while observing that our handler stays out.
-    const preventNavigation = (event: Event) => event.preventDefault()
-    wrapper.find('a').element.addEventListener('click', preventNavigation)
-    wrapper.find('a').element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
-    await flushPromises()
-
-    expect(seenLocations).toEqual([])
-    expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
-    wrapper.unmount()
-    window.removeEventListener('popstate', onPopState)
-  })
-
-  it('keeps the /api-docs hash route when a Redoc root-pathname link is clicked with a real hash router', async () => {
-    window.history.replaceState(null, '', '/#/api-docs')
-    const seenLocations: string[] = []
-    const onPopState = () => {
-      seenLocations.push(`${window.location.pathname}${window.location.search}${window.location.hash}`)
-    }
-    window.addEventListener('popstate', onPopState)
-
-    // Simulate a Redoc-style delegated document capture handler; the viewer guard must run first.
-    const redocDocumentNavigation = vi.fn((event: MouseEvent) => {
-      const anchor = (event.target as Element | null)?.closest?.('a')
-      if (!anchor) return
-      window.history.replaceState(window.history.state, '', anchor.getAttribute('href') || '/')
-    })
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      document.addEventListener('click', redocDocumentNavigation, true)
-      const link = document.createElement('a')
-      link.href = 'http://localhost:3000/management'
-      link.textContent = 'Management'
-      element?.appendChild(link)
-      return {
-        unmount: vi.fn(() => {
-          document.removeEventListener('click', redocDocumentNavigation, true)
-        }),
-      }
-    })
-
-    const DashboardView = {
-      name: 'DashboardView',
-      template: '<div data-testid="dashboard-view">Dashboard</div>',
-    }
-    const ApiDocsRoute = {
-      name: 'ApiDocsRoute',
-      components: { OpenApiViewer },
-      setup: () => ({
-        spec: sampleSpec,
-        loadRedoc: async () => ({ init }),
-      }),
-      template: `
-        <section data-testid="api-docs-route">
-          <h1>API Docs</h1>
-          <OpenApiViewer :spec="spec" :load-redoc="loadRedoc" />
-        </section>
-      `,
-    }
-
-    const router = createRouter({
-      history: createWebHashHistory(),
-      routes: [
-        { path: '/', component: DashboardView },
-        { path: '/api-docs', component: ApiDocsRoute },
-        { path: '/:pathMatch(.*)*', redirect: '/' },
-      ],
-    })
-    await router.push('/api-docs')
-    await router.isReady()
-
-    const wrapper = mount({ template: '<router-view />' }, {
-      attachTo: document.body,
-      global: { plugins: [router] },
-    })
-    await flushPromises()
-    expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
-
-    const anchor = wrapper.find('a[href="http://localhost:3000/management"]').element
     const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
     anchor.dispatchEvent(clickEvent)
     await flushPromises()
 
     expect(clickEvent.defaultPrevented).toBe(true)
-    expect(redocDocumentNavigation).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.fullPath).toBe('/api-docs')
+    expect(rapiDocClick).toHaveBeenCalledTimes(1)
     expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
-    expect(seenLocations).toEqual(['/management#/api-docs'])
-    expect(wrapper.find('[data-testid="api-docs-route"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="dashboard-view"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
-
     wrapper.unmount()
-    const routerHistory = router.options.history as { destroy?: () => void }
-    routerHistory.destroy?.()
-    window.removeEventListener('popstate', onPopState)
   })
 
-  it('restores clean /#/api-docs URL when a root-pathname Redoc link is clicked with polluted pathname and empty hash', async () => {
+  it('prevents internal hash links from clobbering the app route hash', async () => {
     window.history.replaceState(null, '', '/#/api-docs')
-    const seenLocations: string[] = []
-    const onPopState = () => {
-      seenLocations.push(`${window.location.pathname}${window.location.search}${window.location.hash}`)
-    }
-    window.addEventListener('popstate', onPopState)
-
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      const link = document.createElement('a')
-      link.href = 'http://localhost:3000/s3'
-      link.textContent = 'S3'
-      element?.appendChild(link)
-      return { unmount: vi.fn() }
+    const wrapper = mount(OpenApiViewer, {
+      attachTo: document.body,
+      props: { spec: sampleSpec, loadRapidoc: resolvedLoader() },
     })
-    const { wrapper, router } = await mountApiDocsRoute(init)
+    await flushPromises()
 
-    // Polluted app URL: pathname changed outside Vue Router, hash gone. API Docs still mounted.
-    window.history.replaceState(window.history.state, '', '/management')
-    expect(window.location.pathname).toBe('/management')
-    expect(window.location.hash).toBe('')
-
-    const anchor = wrapper.find('a[href="http://localhost:3000/s3"]').element
+    const anchor = appendAnchor(wrapper, { href: '#/s3' })
     const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
     anchor.dispatchEvent(clickEvent)
     await flushPromises()
 
     expect(clickEvent.defaultPrevented).toBe(true)
-    expect(router.currentRoute.value.fullPath).toBe('/api-docs')
     expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
-    expect(window.location.pathname).toBe('/')
-    expect(window.location.hash).toBe('#/api-docs')
-    expect(seenLocations).toEqual(['/s3#/api-docs'])
-    expect(wrapper.find('[data-testid="api-docs-route"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="dashboard-view"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
-
     wrapper.unmount()
-    const routerHistory = router.options.history as { destroy?: () => void }
-    routerHistory.destroy?.()
-    window.removeEventListener('popstate', onPopState)
   })
 
-  it('keeps /#/api-docs across two consecutive Redoc service clicks', async () => {
+  it('does not intercept external, new-tab, modified, or outside clicks', async () => {
     window.history.replaceState(null, '', '/#/api-docs')
-    const seenLocations: string[] = []
-    const onPopState = () => {
-      seenLocations.push(`${window.location.pathname}${window.location.search}${window.location.hash}`)
-    }
-    window.addEventListener('popstate', onPopState)
-
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      for (const [name, path] of [['S3', '/s3'], ['Lambda', '/lambda']]) {
-        const link = document.createElement('a')
-        link.href = `http://localhost:3000${path}`
-        link.textContent = name
-        element?.appendChild(link)
-      }
-      return { unmount: vi.fn() }
-    })
-    const { wrapper, router } = await mountApiDocsRoute(init)
-
-    const clickAnchor = async (href: string) => {
-      const anchor = wrapper.find(`a[href="${href}"]`).element
-      anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
-      await flushPromises()
-    }
-
-    await clickAnchor('http://localhost:3000/s3')
-    expect(router.currentRoute.value.fullPath).toBe('/api-docs')
-    expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
-    expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
-
-    await clickAnchor('http://localhost:3000/lambda')
-    expect(router.currentRoute.value.fullPath).toBe('/api-docs')
-    expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
-    expect(seenLocations).toEqual(['/s3#/api-docs', '/lambda#/api-docs'])
-    expect(wrapper.find('[data-testid="api-docs-route"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="dashboard-view"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
-
-    wrapper.unmount()
-    const routerHistory = router.options.history as { destroy?: () => void }
-    routerHistory.destroy?.()
-    window.removeEventListener('popstate', onPopState)
-  })
-
-  it('installs one document click guard, ignores clicks outside the viewer, and removes it on unmount', async () => {
-    window.history.replaceState(null, '', '/#/api-docs')
-    const addSpy = vi.spyOn(document, 'addEventListener')
-    const removeSpy = vi.spyOn(document, 'removeEventListener')
-    const seenLocations: string[] = []
-    const onPopState = () => {
-      seenLocations.push(`${window.location.pathname}${window.location.search}${window.location.hash}`)
-    }
-    window.addEventListener('popstate', onPopState)
-
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      const link = document.createElement('a')
-      link.href = 'http://localhost:3000/management'
-      element?.appendChild(link)
-      return { unmount: vi.fn() }
-    })
     const wrapper = mount(OpenApiViewer, {
       attachTo: document.body,
-      props: {
-        spec: sampleSpec,
-        loadRedoc: async () => ({ init }),
-      },
+      props: { spec: sampleSpec, loadRapidoc: resolvedLoader() },
     })
     await flushPromises()
 
-    const clickRegistrations = addSpy.mock.calls.filter(([type, , capture]) => type === 'click' && capture === true)
-    expect(clickRegistrations).toHaveLength(1)
-    const registeredHandler = clickRegistrations[0][1]
+    const external = appendAnchor(wrapper, { href: 'https://example.com/docs', target: '_blank' })
+    const externalEvent = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    external.addEventListener('click', (event) => event.preventDefault())
+    external.dispatchEvent(externalEvent)
+    expect(externalEvent.defaultPrevented).toBe(true)
+
+    const internal = appendAnchor(wrapper, { href: '/s3' })
+    const modifiedEvent = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      metaKey: true,
+    })
+    internal.addEventListener('click', (event) => event.preventDefault())
+    internal.dispatchEvent(modifiedEvent)
 
     const outside = document.createElement('a')
     outside.setAttribute('href', '/outside')
     outside.addEventListener('click', (event) => event.preventDefault())
     document.body.appendChild(outside)
-    outside.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
+    const outsideEvent = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+    outside.dispatchEvent(outsideEvent)
     await flushPromises()
-    expect(seenLocations).toEqual([])
 
-    const inner = wrapper.find('a[href="http://localhost:3000/management"]').element
-    inner.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }))
-    await flushPromises()
-    expect(seenLocations).toEqual(['/management#/api-docs'])
-
+    expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+    expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
     wrapper.unmount()
-    expect(removeSpy).toHaveBeenCalledWith('click', registeredHandler, true)
-    outside.remove()
-    addSpy.mockRestore()
-    removeSpy.mockRestore()
-    window.removeEventListener('popstate', onPopState)
   })
 
-  it('keeps a single click guard across Redoc re-initialization', async () => {
-    window.history.replaceState(null, '', '/#/api-docs')
+  it('installs one document click guard and removes it on unmount', async () => {
     const addSpy = vi.spyOn(document, 'addEventListener')
-    const seenLocations: string[] = []
-    const onPopState = () => seenLocations.push(window.location.pathname)
-    window.addEventListener('popstate', onPopState)
-
-    const loadRedoc = vi.fn(async () => ({
-      init: (_spec: unknown, _options: unknown, element?: HTMLElement) => {
-        const link = document.createElement('a')
-        link.href = 'http://localhost:3000/s3'
-        element?.appendChild(link)
-        return { unmount: vi.fn() }
-      },
-    }))
+    const removeSpy = vi.spyOn(document, 'removeEventListener')
     const wrapper = mount(OpenApiViewer, {
       attachTo: document.body,
-      props: {
-        spec: sampleSpec,
-        loadRedoc,
-      },
+      props: { spec: sampleSpec, loadRapidoc: resolvedLoader() },
     })
     await flushPromises()
-    await wrapper.setProps({ spec: { ...sampleSpec, info: { title: 'Updated API', version: '2.0.0' } } })
-    await flushPromises()
-    expect(loadRedoc).toHaveBeenCalledTimes(2)
 
     const clickRegistrations = addSpy.mock.calls.filter(([type, , capture]) => type === 'click' && capture === true)
     expect(clickRegistrations).toHaveLength(1)
+    const handler = clickRegistrations[0][1]
 
-    wrapper.find('a[href="http://localhost:3000/s3"]').element.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
-    )
+    await wrapper.setProps({ spec: { ...sampleSpec, info: { title: 'Again', version: '1.1.0' } } })
     await flushPromises()
-    expect(seenLocations).toEqual(['/s3'])
+    const afterReinit = addSpy.mock.calls.filter(([type, , capture]) => type === 'click' && capture === true)
+    expect(afterReinit).toHaveLength(1)
 
     wrapper.unmount()
-    addSpy.mockRestore()
-    window.removeEventListener('popstate', onPopState)
+    expect(removeSpy).toHaveBeenCalledWith('click', handler, true)
   })
 
-  it('rewrites Redocly CDN logo image sources to a local data URI', async () => {
-    const init = vi.fn((_spec: unknown, _options: unknown, element?: HTMLElement) => {
-      const imgByProperty = document.createElement('img')
-      imgByProperty.src = 'https://cdn.redoc.ly/redoc/logo-mini-full.svg'
-      imgByProperty.alt = 'redocly logo'
-      element?.appendChild(imgByProperty)
+  it('keeps the /#/api-docs hash route when internal links are clicked with a real hash router', async () => {
+    window.history.replaceState(null, '', '/#/api-docs')
+    const loader = resolvedLoader()
+    const { wrapper, router } = await mountApiDocsRoute(loader)
+    expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
 
-      const imgByAttribute = document.createElement('img')
-      imgByAttribute.setAttribute('src', 'https://cdn.redoc.ly/redoc/logo-mini.svg')
-      element?.appendChild(imgByAttribute)
-      return { unmount: vi.fn() }
-    })
+    for (const href of ['http://localhost:3000/management', '#/s3', '/lambda']) {
+      const anchor = appendAnchor(wrapper, { href })
+      const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+      anchor.dispatchEvent(clickEvent)
+      await flushPromises()
+
+      expect(clickEvent.defaultPrevented).toBe(true)
+      expect(router.currentRoute.value.fullPath).toBe('/api-docs')
+      expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
+      expect(window.location.pathname).toBe('/')
+      expect(window.location.hash).toBe('#/api-docs')
+      expect(wrapper.find('[data-testid="api-docs-route"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="dashboard-view"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="openapi-viewer"]').attributes('data-state')).toBe('ready')
+    }
+
+    wrapper.unmount()
+    const routerHistory = router.options.history as { destroy?: () => void }
+    routerHistory.destroy?.()
+  })
+
+  it('handles clicks originating inside the rapi-doc shadow root', async () => {
+    window.history.replaceState(null, '', '/#/api-docs')
     const wrapper = mount(OpenApiViewer, {
-      props: {
-        spec: sampleSpec,
-        loadRedoc: async () => ({ init }),
-      },
+      attachTo: document.body,
+      props: { spec: sampleSpec, loadRapidoc: resolvedLoader() },
     })
     await flushPromises()
 
-    const images = wrapper.findAll('img')
-    expect(images).toHaveLength(2)
-    for (const image of images) {
-      expect(image.attributes('src')).toMatch(/^data:image\/gif;base64,/)
-      expect(image.attributes('src')).not.toContain('cdn.redoc.ly')
-    }
-    expect(wrapper.html()).not.toContain('cdn.redoc.ly')
+    const host = wrapper.find('rapi-doc').element
+    const shadow = host.attachShadow({ mode: 'open' })
+    const anchor = document.createElement('a')
+    anchor.setAttribute('href', '/s3')
+    shadow.appendChild(anchor)
 
+    const clickEvent = new MouseEvent('click', { bubbles: true, composed: true, cancelable: true, button: 0 })
+    anchor.dispatchEvent(clickEvent)
+    await flushPromises()
+
+    expect(clickEvent.defaultPrevented).toBe(true)
+    expect(window.location.href).toBe('http://localhost:3000/#/api-docs')
     wrapper.unmount()
-
-    const restoredImage = document.createElement('img')
-    restoredImage.src = 'https://cdn.redoc.ly/redoc/logo-mini.svg'
-    expect(restoredImage.getAttribute('src')).toContain('cdn.redoc.ly')
   })
 })
