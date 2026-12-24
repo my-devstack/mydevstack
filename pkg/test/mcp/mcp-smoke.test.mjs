@@ -273,12 +273,13 @@ after(async () => {
 
 test('initialize + tools/list: 27 unique S3 tools with typed schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
-  const names = tools.map((t) => t.name)
-  assert.equal(tools.length, 27, `expected 27 tools, got ${tools.length}`)
-  assert.equal(new Set(names).size, 27, 'tool names not unique')
+  const s3Tools = tools.filter((t) => t.name.startsWith('s3_'))
+  const names = s3Tools.map((t) => t.name)
+  assert.equal(s3Tools.length, 27, `expected 27 S3 tools, got ${s3Tools.length} of ${tools.length}`)
+  assert.equal(new Set(names).size, 27, 'S3 tool names not unique')
   assert.deepEqual([...names].sort(), [...ALL_TOOLS].sort())
 
-  for (const t of tools) {
+  for (const t of s3Tools) {
     assert.ok(t.description && t.description.length > 0, `${t.name} missing description`)
     assert.ok(t.title && t.title.length > 0, `${t.name} missing title`)
     assert.equal(t.inputSchema?.type, 'object', `${t.name} inputSchema not object`)

@@ -319,6 +319,74 @@ func (_c *RDSPort_DescribeDBInstances_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// DescribeDBSubnetGroups provides a mock function for the type RDSPort
+func (_mock *RDSPort) DescribeDBSubnetGroups(ctx context.Context, input *rds.DescribeDBSubnetGroupsInput) (*rds.DescribeDBSubnetGroupsOutput, error) {
+	ret := _mock.Called(ctx, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeDBSubnetGroups")
+	}
+
+	var r0 *rds.DescribeDBSubnetGroupsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *rds.DescribeDBSubnetGroupsInput) (*rds.DescribeDBSubnetGroupsOutput, error)); ok {
+		return returnFunc(ctx, input)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *rds.DescribeDBSubnetGroupsInput) *rds.DescribeDBSubnetGroupsOutput); ok {
+		r0 = returnFunc(ctx, input)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*rds.DescribeDBSubnetGroupsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *rds.DescribeDBSubnetGroupsInput) error); ok {
+		r1 = returnFunc(ctx, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// RDSPort_DescribeDBSubnetGroups_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeDBSubnetGroups'
+type RDSPort_DescribeDBSubnetGroups_Call struct {
+	*mock.Call
+}
+
+// DescribeDBSubnetGroups is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *rds.DescribeDBSubnetGroupsInput
+func (_e *RDSPort_Expecter) DescribeDBSubnetGroups(ctx any, input any) *RDSPort_DescribeDBSubnetGroups_Call {
+	return &RDSPort_DescribeDBSubnetGroups_Call{Call: _e.mock.On("DescribeDBSubnetGroups", ctx, input)}
+}
+
+func (_c *RDSPort_DescribeDBSubnetGroups_Call) Run(run func(ctx context.Context, input *rds.DescribeDBSubnetGroupsInput)) *RDSPort_DescribeDBSubnetGroups_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *rds.DescribeDBSubnetGroupsInput
+		if args[1] != nil {
+			arg1 = args[1].(*rds.DescribeDBSubnetGroupsInput)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *RDSPort_DescribeDBSubnetGroups_Call) Return(describeDBSubnetGroupsOutput *rds.DescribeDBSubnetGroupsOutput, err error) *RDSPort_DescribeDBSubnetGroups_Call {
+	_c.Call.Return(describeDBSubnetGroupsOutput, err)
+	return _c
+}
+
+func (_c *RDSPort_DescribeDBSubnetGroups_Call) RunAndReturn(run func(ctx context.Context, input *rds.DescribeDBSubnetGroupsInput) (*rds.DescribeDBSubnetGroupsOutput, error)) *RDSPort_DescribeDBSubnetGroups_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ModifyDBInstance provides a mock function for the type RDSPort
 func (_mock *RDSPort) ModifyDBInstance(ctx context.Context, input *rds.ModifyDBInstanceInput) (*rds.ModifyDBInstanceOutput, error) {
 	ret := _mock.Called(ctx, input)

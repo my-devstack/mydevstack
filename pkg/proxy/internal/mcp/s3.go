@@ -1241,11 +1241,11 @@ func mapOwner(owner *s3types.Owner) *ownerInfo {
 	return &ownerInfo{DisplayName: strVal(owner.DisplayName), ID: strVal(owner.ID)}
 }
 
-// decodeAWSConfig decodes a JSON object into AWS SDK structs by capitalizing
-// keys to match SDK Go field names (same behavior as the HTTP proxy parser).
+// decodeAWSConfig decodes a JSON object into AWS SDK structs. encoding/json
+// matches SDK struct field names case-insensitively, so user-supplied map keys
+// (tags, stage variables, request templates, ...) are preserved verbatim.
 func decodeAWSConfig(raw json.RawMessage, target any) error {
-	transformed := capitalizeJSONKeys(string(raw))
-	return json.Unmarshal([]byte(transformed), target)
+	return json.Unmarshal(raw, target)
 }
 
 // capitalizeJSONKeys upper-cases the first letter of every JSON object key
