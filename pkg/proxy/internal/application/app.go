@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"time"
@@ -10,18 +11,21 @@ import (
 	chiMiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/my-devstack/mydevstack/pkg/proxy/internal/adapters/github"
 	httphandlers "github.com/my-devstack/mydevstack/pkg/proxy/internal/adapters/http"
+	mcpadapter "github.com/my-devstack/mydevstack/pkg/proxy/internal/adapters/mcp"
 	"github.com/my-devstack/mydevstack/pkg/proxy/internal/cache"
 	configloader "github.com/my-devstack/mydevstack/pkg/proxy/internal/config"
+	mcpservice "github.com/my-devstack/mydevstack/pkg/proxy/internal/mcp"
 	"github.com/my-devstack/mydevstack/pkg/proxy/internal/proxy"
 	"github.com/my-devstack/mydevstack/pkg/proxy/internal/version"
 	"golang.org/x/sync/errgroup"
 )
 
 type Container struct {
-	Config  *configloader.Config
-	Handler *httphandlers.ProxyHandler
-	Wg      *errgroup.Group
-	ctx     context.Context
+	Config    *configloader.Config
+	Handler   *httphandlers.ProxyHandler
+	MCPServer *mcpadapter.Server
+	Wg        *errgroup.Group
+	ctx       context.Context
 }
 
 func NewContainer(ctx context.Context, wg *errgroup.Group, cfg *configloader.Config) (*Container, error) {
@@ -37,12 +41,53 @@ func NewContainer(ctx context.Context, wg *errgroup.Group, cfg *configloader.Con
 	versionSvc := version.NewVersionService(c, gh, cfg.GitHubRepo)
 	handler := httphandlers.NewProxyHandler(ctx, svc, versionSvc)
 
+	// MCP service registry + adapter (tools delegate only to internal/mcp)
+	mcpRegistry := mcpservice.NewRegistry(cfg.ReadOnlyMode)
+	if err := mcpservice.RegisterS3(mcpRegistry, svc); err != nil {
+		return nil, fmt.Errorf("register S3 MCP tools: %w", err)
+	}
+	mcpServer := mcpadapter.NewServer(mcpRegistry)
+	if err := mcpadapter.RegisterS3Tools(mcpServer); err != nil {
+		return nil, fmt.Errorf("register S3 MCP adapter tools: %w", err)
+	}
+
 	return &Container{
-		Config:  cfg,
-		Handler: handler,
-		ctx:     ctx,
-		Wg:      wg,
+		Config:    cfg,
+		Handler:   handler,
+		MCPServer: mcpServer,
+		ctx:       ctx,
+		Wg:        wg,
 	}, nil
+}
+
+// RunMCP starts the MCP Streamable HTTP server when enabled and shuts it down
+// gracefully when the container context is cancelled. Bind failures propagate
+// through the errgroup so the process exits instead of running half-started.
+// A context cancelled before the MCP server binds exits without starting it.
+func (c *Container) RunMCP() {
+	addr := c.Config.MCP.Host
+	server := c.MCPServer
+	c.Wg.Go(func() error {
+		log.Printf("MCP server starting on http://%s%s", addr, mcpadapter.EndpointPath)
+		if err := server.Run(c.ctx, addr); err != nil {
+			log.Printf("mcp server stopped with error: %v", err)
+			return err
+		}
+		log.Println("mcp server stopped")
+		return nil
+	})
+}
+
+// RunMCPIfEnabled starts the MCP server only when MCP_ENABLED is true.
+// It reports whether the MCP server was started.
+func (c *Container) RunMCPIfEnabled() bool {
+	if !c.Config.MCP.Enabled {
+		log.Print("MCP server disabled (MCP_ENABLED=false)")
+		return false
+	}
+	log.Printf("MCP server: http://%s%s (Streamable HTTP)", c.Config.MCP.Host, mcpadapter.EndpointPath)
+	c.RunMCP()
+	return true
 }
 
 func (c *Container) RunServer(address string) {
