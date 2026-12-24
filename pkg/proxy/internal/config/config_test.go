@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,6 +20,8 @@ func clearConfigEnv() {
 		"GITHUB_REPO",
 		"VERSION_CHECK_HOURS",
 		"READ_ONLY_MODE",
+		"MCP_ENABLED",
+		"MCP_HOST",
 	}
 	for _, ev := range envVars {
 		_ = os.Unsetenv(ev)
@@ -309,6 +312,146 @@ func TestLoadConfig_ReadOnly(t *testing.T) {
 			t.Errorf("ReadOnlyMode = %v, want false", cfg.ReadOnlyMode)
 		}
 	})
+}
+
+func TestLoadConfig_MCP(t *testing.T) {
+	t.Run("defaults enabled true with default host", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+
+		cfg, err := LoadConfig(context.Background())
+		if err != nil {
+			t.Fatalf("LoadConfig() error = %v", err)
+		}
+		if !cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want true", cfg.MCP.Enabled)
+		}
+		if cfg.MCP.Host != "127.0.0.1:8082" {
+			t.Errorf("MCP.Host = %v, want 127.0.0.1:8082", cfg.MCP.Host)
+		}
+	})
+
+	t.Run("env overrides enabled and host", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+		t.Setenv("MCP_ENABLED", "false")
+		t.Setenv("MCP_HOST", "0.0.0.0:9999")
+
+		cfg, err := LoadConfig(context.Background())
+		if err != nil {
+			t.Fatalf("LoadConfig() error = %v", err)
+		}
+		if cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want false", cfg.MCP.Enabled)
+		}
+		if cfg.MCP.Host != "0.0.0.0:9999" {
+			t.Errorf("MCP.Host = %v, want 0.0.0.0:9999", cfg.MCP.Host)
+		}
+	})
+
+	t.Run("invalid host fails clearly", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+		t.Setenv("MCP_HOST", "not-a-host-port")
+
+		_, err := LoadConfig(context.Background())
+		if err == nil {
+			t.Fatal("LoadConfig() expected error for invalid MCP_HOST, got nil")
+		}
+		if !strings.Contains(err.Error(), "invalid mcp.host") {
+			t.Errorf("error = %q, want mention of invalid mcp.host", err.Error())
+		}
+	})
+
+	t.Run("invalid port range fails clearly", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+		t.Setenv("MCP_HOST", "127.0.0.1:99999")
+
+		_, err := LoadConfig(context.Background())
+		if err == nil {
+			t.Fatal("LoadConfig() expected error for out-of-range port, got nil")
+		}
+		if !strings.Contains(err.Error(), "65535") {
+			t.Errorf("error = %q, want range mention", err.Error())
+		}
+	})
+
+	t.Run("empty host fails clearly", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+		t.Setenv("MCP_HOST", ":8082")
+
+		_, err := LoadConfig(context.Background())
+		if err == nil {
+			t.Fatal("LoadConfig() expected error for empty host, got nil")
+		}
+	})
+
+	t.Run("invalid MCP_ENABLED fails", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+		t.Setenv("MCP_ENABLED", "maybe")
+
+		_, err := LoadConfig(context.Background())
+		if err == nil {
+			t.Fatal("LoadConfig() expected error for invalid MCP_ENABLED, got nil")
+		}
+	})
+
+	t.Run("config file mcp block and env override", func(t *testing.T) {
+		clearConfigEnv()
+		defer clearConfigEnv()
+		configFile := filepath.Join(t.TempDir(), "config.yaml")
+		content := `port: "8081"
+mcp:
+  enabled: false
+  host: "127.0.0.1:8090"
+`
+		if err := os.WriteFile(configFile, []byte(content), 0644); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		t.Setenv(CONFIG_FILE, configFile)
+
+		cfg, err := LoadConfig(context.Background())
+		if err != nil {
+			t.Fatalf("LoadConfig() error = %v", err)
+		}
+		if cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want false from file", cfg.MCP.Enabled)
+		}
+		if cfg.MCP.Host != "127.0.0.1:8090" {
+			t.Errorf("MCP.Host = %v, want 127.0.0.1:8090 from file", cfg.MCP.Host)
+		}
+
+		t.Setenv("MCP_ENABLED", "true")
+		t.Setenv("MCP_HOST", "0.0.0.0:8095")
+		cfg, err = LoadConfig(context.Background())
+		if err != nil {
+			t.Fatalf("LoadConfig() error = %v", err)
+		}
+		if !cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want true from env", cfg.MCP.Enabled)
+		}
+		if cfg.MCP.Host != "0.0.0.0:8095" {
+			t.Errorf("MCP.Host = %v, want 0.0.0.0:8095 from env", cfg.MCP.Host)
+		}
+	})
+}
+
+func TestValidateHostPort(t *testing.T) {
+	valid := []string{"127.0.0.1:8082", "0.0.0.0:8082", "localhost:1", "[::1]:8082", "10.0.0.2:65535"}
+	for _, v := range valid {
+		if err := ValidateHostPort(v); err != nil {
+			t.Errorf("ValidateHostPort(%q) = %v, want nil", v, err)
+		}
+	}
+	invalid := []string{"", "8082", "127.0.0.1", "127.0.0.1:abc", "127.0.0.1:0", "127.0.0.1:70000", ":8082", "localhost: 80"}
+	for _, v := range invalid {
+		if err := ValidateHostPort(v); err == nil {
+			t.Errorf("ValidateHostPort(%q) = nil, want error", v)
+		}
+	}
 }
 
 func TestLoadConfig_InvalidYamlFile(t *testing.T) {

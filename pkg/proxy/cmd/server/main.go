@@ -83,6 +83,8 @@ func main() {
 	// running the webserver in a goroutine and waiting for shutdown signal
 	container.RunServer(addr)
 
+	container.RunMCPIfEnabled()
+
 	// block until we receive a shutdown signal, then gracefully stop the server and scheduler
 	err = wg.Wait()
 	if err != nil {

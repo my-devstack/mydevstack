@@ -21,7 +21,11 @@ The proxy is the only process that reads `config.yaml` / env vars. The UI is a s
 | `SERVICE_PATTERN` | _(unset)_ | Optional filter over service paths. |
 | `GITHUB_REPO` | `https://github.com/my-devstack/mydevstack` | Repo URL used by the version check. |
 | `VERSION_CHECK_HOURS` | `24` | How often the proxy polls GitHub for a newer release. |
-| `READ_ONLY_MODE` | `false` | `true` locks the proxy + UI to read-only. See [Read-only mode](#read-only-mode). |
+| `READ_ONLY_MODE` | `false` | `true` locks the proxy + UI to read-only. See [Read-only mode](#read-only-mode). Also blocks mutating MCP tools. |
+| `MCP_ENABLED` | `true` | Start the MCP Streamable HTTP server with the proxy. |
+| `MCP_HOST` | `127.0.0.1:8082` | MCP listen address as single `host:port` (no `MCP_PORT`). Endpoint path `/mcp`. `0.0.0.0:8082` exposes it outside localhost. Invalid `host:port` fails config load with `invalid mcp.host ...`. |
+
+MCP server details, tool names and examples: [MCP server](./mcp.md).
 
 ## Config file example
 
@@ -36,7 +40,12 @@ emulator: floci
 github_repo: https://github.com/my-devstack/mydevstack
 version_check_hours: 24
 read_only_mode: false
+mcp:
+  enabled: true
+  host: 127.0.0.1:8082
 ```
+
+`MCP_ENABLED` / `MCP_HOST` environment variables take precedence over the YAML `mcp` block.
 
 `${VAR}` placeholders are resolved from environment variables at load time. The example config file shipped with the source tree is [`pkg/proxy/config.yaml.example`](../pkg/proxy/config.yaml.example); copy it to `pkg/proxy/config.yaml` (gitignored) and adjust as needed.
 
@@ -58,6 +67,7 @@ CONFIG_FILE=/etc/mydevstack/config.yaml ./mydevstack-proxy
 | What | Default | Notes |
 |---|---|---|
 | Go proxy | `http://localhost:8081` | Override with `PROXY_PORT`. |
+| MCP server | `http://127.0.0.1:8082/mcp` | Override bind address with `MCP_HOST`; endpoint path is `/mcp`. See [MCP server](./mcp.md). |
 | UI (dev) | `http://localhost:3000` | `make run-ui`. |
 | UI (container) | `http://localhost:3000` | Same port, static build served by nginx. |
 | Emulator | `http://localhost:4566` | Override with `AWS_ENDPOINT`. |
@@ -106,6 +116,19 @@ Response:
 ```
 
 The UI exposes the same action via the region selector in the top bar. Changing region in the UI calls `POST /proxy/region` on the user's behalf.
+
+## MCP server
+
+The proxy can expose its service operations as MCP (Model Context Protocol) tools over Streamable HTTP.
+
+- `MCP_ENABLED=true` (default) starts the MCP server alongside the HTTP proxy.
+- `MCP_HOST` is a single `host:port` string (default `127.0.0.1:8082`). There is no `MCP_PORT`.
+- Endpoint: `http://<MCP_HOST>/mcp`.
+- `READ_ONLY_MODE=true` blocks mutating MCP tools with a tool error; read-only tools still work.
+- Bind failure aborts startup with a clear `mcp server: listen on <addr>: ...` error.
+- Docker/external access: set `MCP_HOST=0.0.0.0:8082` and publish the port.
+
+Full tool list, schemas, annotations and examples: [MCP server](./mcp.md).
 
 ## Read-only mode
 

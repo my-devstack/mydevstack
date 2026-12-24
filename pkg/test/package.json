@@ -4,7 +4,8 @@
   "private": true,
   "packageManager": "pnpm@11.1.3",
   "scripts": {
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:mcp": "node --test mcp/mcp-smoke.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

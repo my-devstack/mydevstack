@@ -1,0 +1,244 @@
+// Package mcp contains the MCP transport adapter: a Streamable HTTP server and
+// per-service tool definitions. Handlers delegate only to internal/mcp.
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"sort"
+	"sync"
+	"time"
+
+	mcplib "github.com/mark3labs/mcp-go/mcp"
+	mcpserver "github.com/mark3labs/mcp-go/server"
+	mcpservice "github.com/my-devstack/mydevstack/pkg/proxy/internal/mcp"
+)
+
+const (
+	// EndpointPath is the Streamable HTTP MCP endpoint path.
+	EndpointPath = "/mcp"
+	serverName   = "mydevstack"
+	serverVer    = "1.0.0"
+)
+
+// Server wraps mcp-go's MCP server behind a Streamable HTTP transport and
+// tracks registered tool definitions for coverage tests.
+type Server struct {
+	registry   *mcpservice.Registry
+	mcpServer  *mcpserver.MCPServer
+	streamable *mcpserver.StreamableHTTPServer
+
+	mu         sync.RWMutex
+	tools      map[string]mcplib.Tool
+	httpServer *http.Server
+	boundAddr  string
+}
+
+// NewServer creates an MCP server for the given service registry.
+func NewServer(reg *mcpservice.Registry) *Server {
+	ms := mcpserver.NewMCPServer(serverName, serverVer,
+		mcpserver.WithToolCapabilities(true),
+		mcpserver.WithRecovery(),
+		mcpserver.WithInstructions("MyDevStack local AWS emulator tools. Tool names are namespaced as <service>_<operation> (for example s3_list_buckets). Arguments are JSON objects."),
+	)
+	streamable := mcpserver.NewStreamableHTTPServer(ms, mcpserver.WithEndpointPath(EndpointPath))
+	return &Server{
+		registry:   reg,
+		mcpServer:  ms,
+		streamable: streamable,
+		tools:      make(map[string]mcplib.Tool),
+	}
+}
+
+// Registry returns the backing tool registry.
+func (s *Server) Registry() *mcpservice.Registry { return s.registry }
+
+// RegisterTool adds a tool definition. The tool must have a matching handler
+// in the service registry; duplicate tool names are rejected.
+func (s *Server) RegisterTool(tool mcplib.Tool) error {
+	if _, ok := s.registry.Tool(tool.Name); !ok {
+		return fmt.Errorf("tool %q is not registered in the MCP service registry", tool.Name)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, exists := s.tools[tool.Name]; exists {
+		return fmt.Errorf("duplicate MCP tool %q", tool.Name)
+	}
+	s.tools[tool.Name] = tool
+	s.mcpServer.AddTool(tool, s.handlerFor(tool.Name))
+	return nil
+}
+
+// Tools returns registered tool definitions sorted by name.
+func (s *Server) Tools() []mcplib.Tool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]mcplib.Tool, 0, len(s.tools))
+	for _, tool := range s.tools {
+		out = append(out, tool)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// ToolNames returns registered tool names sorted alphabetically.
+func (s *Server) ToolNames() []string {
+	tools := s.Tools()
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		names[i] = tool.Name
+	}
+	return names
+}
+
+// Handler returns the HTTP handler exposing the Streamable HTTP endpoint.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle(EndpointPath, s.streamable)
+	return mux
+}
+
+// Start binds addr and serves Streamable HTTP until Shutdown is called.
+// Bind failures are returned with the address and cause.
+func (s *Server) Start(addr string) error {
+	return s.Run(context.Background(), addr)
+}
+
+// Run binds addr and serves Streamable HTTP until ctx is cancelled or
+// Shutdown is called. If ctx is already cancelled (or cancels before the
+// listener is bound), Run returns nil without leaving a server running.
+func (s *Server) Run(ctx context.Context, addr string) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("mcp server: listen on %s: %w", addr, err)
+	}
+	if ctx.Err() != nil {
+		_ = ln.Close()
+		return nil
+	}
+	srv := &http.Server{Addr: addr, Handler: s.Handler()}
+	s.mu.Lock()
+	s.httpServer = srv
+	s.boundAddr = ln.Addr().String()
+	bound := s.boundAddr
+	s.mu.Unlock()
+
+	log.Printf("MCP server listening on http://%s%s", bound, EndpointPath)
+
+	stopWatch := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := s.Shutdown(shutdownCtx); err != nil {
+				log.Printf("mcp server shutdown error: %v", err)
+			}
+		case <-stopWatch:
+		}
+	}()
+
+	err = srv.Serve(ln)
+	close(stopWatch)
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("mcp server: serve on %s: %w", addr, err)
+	}
+	return nil
+}
+
+// Shutdown gracefully stops the HTTP server and closes MCP sessions.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.mu.RLock()
+	srv := s.httpServer
+	s.mu.RUnlock()
+	var errs []error
+	if err := s.streamable.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		errs = append(errs, err)
+	}
+	if srv != nil {
+		if err := srv.Shutdown(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Addr returns the bound host:port after Start, or "" before binding.
+func (s *Server) Addr() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.boundAddr
+}
+
+// Endpoint returns the full Streamable HTTP URL once started.
+func (s *Server) Endpoint() string {
+	addr := s.Addr()
+	if addr == "" {
+		return ""
+	}
+	return "http://" + addr + EndpointPath
+}
+
+// Invoke executes a registered tool through the adapter mapping and returns
+// the MCP CallToolResult. Errors are reported as tool error results.
+func (s *Server) Invoke(ctx context.Context, name string, args map[string]any) *mcplib.CallToolResult {
+	if args == nil {
+		args = map[string]any{}
+	}
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return mcplib.NewToolResultError(fmt.Sprintf("tool %q: invalid arguments: %v", name, err))
+	}
+	return s.invokeRaw(ctx, name, raw)
+}
+
+func (s *Server) invokeRaw(ctx context.Context, name string, args json.RawMessage) *mcplib.CallToolResult {
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	result, err := s.registry.Call(ctx, name, args)
+	if err != nil {
+		return mcplib.NewToolResultError(mcpservice.ErrorText(err))
+	}
+	res, err := mcplib.NewToolResultJSON(result)
+	if err != nil {
+		return mcplib.NewToolResultError(fmt.Sprintf("tool %q: encode result: %v", name, err))
+	}
+	return res
+}
+
+func (s *Server) handlerFor(name string) mcpserver.ToolHandlerFunc {
+	return func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
+		args, err := requestArguments(req)
+		if err != nil {
+			return mcplib.NewToolResultError(fmt.Sprintf("tool %q: invalid arguments: %v", name, err)), nil
+		}
+		return s.invokeRaw(ctx, name, args), nil
+	}
+}
+
+func requestArguments(req mcplib.CallToolRequest) (json.RawMessage, error) {
+	if len(req.Params.RawArguments) > 0 {
+		return req.Params.RawArguments, nil
+	}
+	switch v := req.Params.Arguments.(type) {
+	case nil:
+		return json.RawMessage("{}"), nil
+	case json.RawMessage:
+		return v, nil
+	default:
+		data, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		return data, nil
+	}
+}
