@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -1069,4 +1071,777 @@ func TestAPIGateway_ReadOnlyMode(t *testing.T) {
 	result, err = callTool(t, reg, "apigateway_get_rest_apis", "{}")
 	require.NoError(t, err)
 	require.NotNil(t, result)
+}
+
+func TestAPIGateway_RegistrationDuplicateToolErrors(t *testing.T) {
+	v1 := mockports.NewAPIGatewayPort(t)
+	v2 := mockports.NewAPIGatewayV2Port(t)
+	reg := NewRegistry(false)
+	require.NoError(t, reg.Register(ToolSpec{Name: "apigateway_get_apis", Handler: func(context.Context, json.RawMessage) (any, error) { return nil, nil }}))
+	err := RegisterAPIGateway(reg, &apigwTestProxy{v1: v1, v2: v2})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "duplicate tool name")
+}
+
+func TestAPIGateway_UnknownFieldArgumentsCoverAllTools(t *testing.T) {
+	reg, _, _ := newAPIGWTestRegistry(t, false)
+	for _, tool := range reg.Tools() {
+		tool := tool
+		t.Run(tool.Name, func(t *testing.T) {
+			_, err := callTool(t, reg, tool.Name, `{"unknownField":true}`)
+			require.Error(t, err)
+			var toolErr *ToolError
+			require.ErrorAs(t, err, &toolErr)
+			require.Equal(t, KindInvalidArguments, toolErr.Kind)
+		})
+	}
+}
+
+func TestAPIGateway_AppendReplacePatchNilValue(t *testing.T) {
+	ops := appendReplacePatch(nil, "/name", nil)
+	require.Empty(t, ops)
+
+	ops = appendReplacePatch(nil, "/name", aws.String("renamed"))
+	require.Len(t, ops, 1)
+	require.Equal(t, apigwtypes.OpReplace, ops[0].Op)
+	require.Equal(t, "/name", aws.ToString(ops[0].Path))
+	require.Equal(t, "renamed", aws.ToString(ops[0].Value))
+}
+
+func TestAPIGateway_DecodeArgsIntoAWSErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		args string
+	}{
+		{"apigateway_create_api", `{"name":"a","corsConfiguration":123}`},
+		{"apigateway_create_route", `{"apiId":"api-1","routeKey":"GET /x","requestParameters":123}`},
+		{"apigateway_update_route", `{"apiId":"api-1","routeId":"r-1","requestParameters":123}`},
+		{"apigateway_create_integration", `{"apiId":"api-1","integrationType":"MOCK","requestParameters":123}`},
+		{"apigateway_update_integration", `{"apiId":"api-1","integrationId":"int-1","requestParameters":123}`},
+		{"apigateway_create_stage", `{"apiId":"api-1","stageName":"prod","accessLogSettings":123}`},
+		{"apigateway_update_stage", `{"apiId":"api-1","stageName":"prod","accessLogSettings":123}`},
+		{"apigateway_create_rest_api", `{"name":"r","endpointConfiguration":123}`},
+		{"apigateway_put_method", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET","authorizationType":"NONE","requestParameters":123}`},
+		{"apigateway_put_integration", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET","type":"MOCK","tlsConfig":123}`},
+		{"apigateway_create_deployment", `{"restApiId":"rest-1","canarySettings":123}`},
+		{"apigateway_create_stage_v1", `{"restApiId":"rest-1","stageName":"prod","deploymentId":"dep-1","canarySettings":123}`},
+		{"apigateway_create_authorizer", `{"apiId":"api-1","name":"a","authorizerType":"JWT","jwtConfiguration":123}`},
+		{"apigateway_update_authorizer", `{"apiId":"api-1","authorizerId":"auth-1","jwtConfiguration":123}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, _, _ := newAPIGWTestRegistry(t, false)
+			_, err := callTool(t, reg, tc.name, tc.args)
+			require.Error(t, err)
+			var toolErr *ToolError
+			require.ErrorAs(t, err, &toolErr)
+			require.Equal(t, KindInvalidArguments, toolErr.Kind)
+		})
+	}
+}
+
+func TestAPIGateway_GetResourceCoverage(t *testing.T) {
+	t.Run("validation", func(t *testing.T) {
+		reg, _, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_resource", `{}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_get_resource", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "resourceId is required")
+	})
+
+	t.Run("success", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().GetResource(mock.Anything, mock.MatchedBy(func(in *apigateway.GetResourceInput) bool {
+			return aws.ToString(in.RestApiId) == "rest-1" && aws.ToString(in.ResourceId) == "res-1"
+		})).Return(&apigateway.GetResourceOutput{Id: aws.String("res-1"), Path: aws.String("/orders")}, nil)
+		result, err := callTool(t, reg, "apigateway_get_resource", `{"restApiId":"rest-1","resourceId":"res-1"}`)
+		require.NoError(t, err)
+		m := asJSONMap(t, result)
+		require.Equal(t, "res-1", m["Id"])
+		require.Equal(t, "/orders", m["Path"])
+	})
+
+	t.Run("upstream error", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().GetResource(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "missing resource"})
+		_, err := callTool(t, reg, "apigateway_get_resource", `{"restApiId":"rest-1","resourceId":"res-1"}`)
+		require.Error(t, err)
+		var toolErr *ToolError
+		require.ErrorAs(t, err, &toolErr)
+		require.Equal(t, KindUpstream, toolErr.Kind)
+	})
+}
+
+func TestAPIGateway_UpdateRouteAndGetRouteCoverage(t *testing.T) {
+	t.Run("update route validation, success, error", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_update_route", `{"routeId":"r-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+		_, err = callTool(t, reg, "apigateway_update_route", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "routeId is required")
+
+		v2.EXPECT().UpdateRoute(mock.Anything, mock.MatchedBy(func(in *apigatewayv2.UpdateRouteInput) bool {
+			return aws.ToString(in.ApiId) == "api-1" &&
+				aws.ToString(in.RouteId) == "r-1" &&
+				aws.ToString(in.RouteKey) == "POST /orders" &&
+				aws.ToString(in.Target) == "integrations/int-1" &&
+				in.AuthorizationType == apigwv2types.AuthorizationTypeJwt
+		})).Return(&apigatewayv2.UpdateRouteOutput{RouteId: aws.String("r-1"), RouteKey: aws.String("POST /orders")}, nil)
+		result, err := callTool(t, reg, "apigateway_update_route",
+			`{"apiId":"api-1","routeId":"r-1","routeKey":"POST /orders","target":"integrations/int-1","authorizationType":"JWT"}`)
+		require.NoError(t, err)
+		require.Equal(t, "POST /orders", asJSONMap(t, result)["RouteKey"])
+
+		v2.EXPECT().UpdateRoute(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "BadRequestException", message: "bad route"})
+		_, err = callTool(t, reg, "apigateway_update_route", `{"apiId":"api-1","routeId":"r-1"}`)
+		require.Error(t, err)
+		var toolErr *ToolError
+		require.ErrorAs(t, err, &toolErr)
+		require.Equal(t, KindUpstream, toolErr.Kind)
+	})
+
+	t.Run("get route success and error", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_route", `{"routeId":"r-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+
+		v2.EXPECT().GetRoute(mock.Anything, mock.MatchedBy(func(in *apigatewayv2.GetRouteInput) bool {
+			return aws.ToString(in.ApiId) == "api-1" && aws.ToString(in.RouteId) == "r-1"
+		})).Return(&apigatewayv2.GetRouteOutput{RouteId: aws.String("r-1"), RouteKey: aws.String("GET /x")}, nil)
+		result, err := callTool(t, reg, "apigateway_get_route", `{"apiId":"api-1","routeId":"r-1"}`)
+		require.NoError(t, err)
+		require.Equal(t, "r-1", asJSONMap(t, result)["RouteId"])
+
+		regErr, _, v2Err := newAPIGWTestRegistry(t, false)
+		v2Err.EXPECT().GetRoute(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "route missing"})
+		_, err = callTool(t, regErr, "apigateway_get_route", `{"apiId":"api-1","routeId":"r-1"}`)
+		require.Error(t, err)
+	})
+}
+
+func TestAPIGateway_DeleteRouteCoverage(t *testing.T) {
+	reg, _, v2 := newAPIGWTestRegistry(t, false)
+	_, err := callTool(t, reg, "apigateway_delete_route", `{"routeId":"r-1"}`)
+	require.Error(t, err)
+	require.Contains(t, ErrorText(err), "apiId is required")
+	_, err = callTool(t, reg, "apigateway_delete_route", `{"apiId":"api-1"}`)
+	require.Error(t, err)
+	require.Contains(t, ErrorText(err), "routeId is required")
+
+	v2.EXPECT().DeleteRoute(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "route missing"})
+	_, err = callTool(t, reg, "apigateway_delete_route", `{"apiId":"api-1","routeId":"r-1"}`)
+	require.Error(t, err)
+	var toolErr *ToolError
+	require.ErrorAs(t, err, &toolErr)
+	require.Equal(t, KindUpstream, toolErr.Kind)
+
+	regOut, _, v2Out := newAPIGWTestRegistry(t, false)
+	v2Out.EXPECT().DeleteRoute(mock.Anything, mock.Anything).Return(&apigatewayv2.DeleteRouteOutput{}, nil)
+	result, err := callTool(t, regOut, "apigateway_delete_route", `{"apiId":"api-1","routeId":"r-1"}`)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	_, hasDeleted := asJSONMap(t, result)["deleted"]
+	require.False(t, hasDeleted)
+}
+
+func TestAPIGateway_UpdateIntegrationCoverage(t *testing.T) {
+	reg, _, v2 := newAPIGWTestRegistry(t, false)
+	_, err := callTool(t, reg, "apigateway_update_integration", `{"integrationId":"int-1"}`)
+	require.Error(t, err)
+	require.Contains(t, ErrorText(err), "apiId is required")
+	_, err = callTool(t, reg, "apigateway_update_integration", `{"apiId":"api-1"}`)
+	require.Error(t, err)
+	require.Contains(t, ErrorText(err), "integrationId is required")
+
+	v2.EXPECT().UpdateIntegration(mock.Anything, mock.MatchedBy(func(in *apigatewayv2.UpdateIntegrationInput) bool {
+		return aws.ToString(in.ApiId) == "api-1" &&
+			aws.ToString(in.IntegrationId) == "int-1" &&
+			aws.ToString(in.Description) == "updated" &&
+			aws.ToInt32(in.TimeoutInMillis) == 15000
+	})).Return(&apigatewayv2.UpdateIntegrationOutput{IntegrationId: aws.String("int-1")}, nil)
+	result, err := callTool(t, reg, "apigateway_update_integration",
+		`{"apiId":"api-1","integrationId":"int-1","description":"updated","timeoutInMillis":15000}`)
+	require.NoError(t, err)
+	require.Equal(t, "int-1", asJSONMap(t, result)["IntegrationId"])
+
+	v2.EXPECT().UpdateIntegration(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "BadRequestException", message: "bad integration"})
+	_, err = callTool(t, reg, "apigateway_update_integration", `{"apiId":"api-1","integrationId":"int-1"}`)
+	require.Error(t, err)
+}
+
+func TestAPIGateway_DeleteIntegrationV2Coverage(t *testing.T) {
+	reg, _, v2 := newAPIGWTestRegistry(t, false)
+	_, err := callTool(t, reg, "apigateway_delete_integration", `{"integrationId":"int-1"}`)
+	require.Error(t, err)
+	require.Contains(t, ErrorText(err), "apiId is required")
+	_, err = callTool(t, reg, "apigateway_delete_integration", `{"apiId":"api-1"}`)
+	require.Error(t, err)
+	require.Contains(t, ErrorText(err), "integrationId is required")
+
+	v2.EXPECT().DeleteIntegration(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "integration missing"})
+	_, err = callTool(t, reg, "apigateway_delete_integration", `{"apiId":"api-1","integrationId":"int-1"}`)
+	require.Error(t, err)
+
+	regOut, _, v2Out := newAPIGWTestRegistry(t, false)
+	v2Out.EXPECT().DeleteIntegration(mock.Anything, mock.Anything).Return(&apigatewayv2.DeleteIntegrationOutput{}, nil)
+	result, err := callTool(t, regOut, "apigateway_delete_integration", `{"apiId":"api-1","integrationId":"int-1"}`)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+}
+
+func TestAPIGateway_StageV2Coverage(t *testing.T) {
+	t.Run("update stage validation, success, error", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_update_stage", `{"stageName":"prod"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+		_, err = callTool(t, reg, "apigateway_update_stage", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "stageName is required")
+
+		v2.EXPECT().UpdateStage(mock.Anything, mock.MatchedBy(func(in *apigatewayv2.UpdateStageInput) bool {
+			return aws.ToString(in.ApiId) == "api-1" &&
+				aws.ToString(in.StageName) == "prod" &&
+				aws.ToString(in.Description) == "updated" &&
+				aws.ToBool(in.AutoDeploy)
+		})).Return(&apigatewayv2.UpdateStageOutput{StageName: aws.String("prod"), Description: aws.String("updated")}, nil)
+		result, err := callTool(t, reg, "apigateway_update_stage",
+			`{"apiId":"api-1","stageName":"prod","description":"updated","autoDeploy":true}`)
+		require.NoError(t, err)
+		require.Equal(t, "prod", asJSONMap(t, result)["StageName"])
+
+		v2.EXPECT().UpdateStage(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "BadRequestException", message: "bad stage"})
+		_, err = callTool(t, reg, "apigateway_update_stage", `{"apiId":"api-1","stageName":"prod"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("get stage validation, success, error", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_stage", `{"stageName":"prod"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+
+		v2.EXPECT().GetStage(mock.Anything, mock.MatchedBy(func(in *apigatewayv2.GetStageInput) bool {
+			return aws.ToString(in.ApiId) == "api-1" && aws.ToString(in.StageName) == "prod"
+		})).Return(&apigatewayv2.GetStageOutput{StageName: aws.String("prod")}, nil)
+		result, err := callTool(t, reg, "apigateway_get_stage", `{"apiId":"api-1","stageName":"prod"}`)
+		require.NoError(t, err)
+		require.Equal(t, "prod", asJSONMap(t, result)["StageName"])
+
+		regErr, _, v2Err := newAPIGWTestRegistry(t, false)
+		v2Err.EXPECT().GetStage(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "stage missing"})
+		_, err = callTool(t, regErr, "apigateway_get_stage", `{"apiId":"api-1","stageName":"prod"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("delete stage validation, error, non-nil output", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_stage", `{"stageName":"prod"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+		_, err = callTool(t, reg, "apigateway_delete_stage", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "stageName is required")
+
+		v2.EXPECT().DeleteStage(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "stage missing"})
+		_, err = callTool(t, reg, "apigateway_delete_stage", `{"apiId":"api-1","stageName":"prod"}`)
+		require.Error(t, err)
+
+		regOut, _, v2Out := newAPIGWTestRegistry(t, false)
+		v2Out.EXPECT().DeleteStage(mock.Anything, mock.Anything).Return(&apigatewayv2.DeleteStageOutput{}, nil)
+		result, err := callTool(t, regOut, "apigateway_delete_stage", `{"apiId":"api-1","stageName":"prod"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+}
+
+func TestAPIGateway_AuthorizersCoverage(t *testing.T) {
+	t.Run("list authorizers errors", func(t *testing.T) {
+		reg, v1, v2 := newAPIGWTestRegistry(t, false)
+		v2.EXPECT().GetAuthorizers(mock.Anything, "api-1").Return(nil, fakeAPIError{code: "NotFoundException", message: "api missing"})
+		_, err := callTool(t, reg, "apigateway_list_authorizers", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+
+		v1.EXPECT().GetAuthorizers(mock.Anything, "rest-1").Return(nil, fakeAPIError{code: "NotFoundException", message: "rest api missing"})
+		_, err = callTool(t, reg, "apigateway_list_authorizers_v1", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("get authorizer v2 validation, success, error", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_authorizer", `{"authorizerId":"auth-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+
+		v2.EXPECT().GetAuthorizer(mock.Anything, "api-1", "auth-1").
+			Return(&apigwv2types.Authorizer{AuthorizerId: aws.String("auth-1"), Name: aws.String("jwt-auth")}, nil)
+		result, err := callTool(t, reg, "apigateway_get_authorizer", `{"apiId":"api-1","authorizerId":"auth-1"}`)
+		require.NoError(t, err)
+		require.Equal(t, "auth-1", asJSONMap(t, result)["AuthorizerId"])
+
+		regErr, _, v2Err := newAPIGWTestRegistry(t, false)
+		v2Err.EXPECT().GetAuthorizer(mock.Anything, "api-1", "auth-1").Return(nil, fakeAPIError{code: "NotFoundException", message: "authorizer missing"})
+		_, err = callTool(t, regErr, "apigateway_get_authorizer", `{"apiId":"api-1","authorizerId":"auth-1"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("update authorizer v2 validation, defaults, explicit, error", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_update_authorizer", `{"authorizerId":"auth-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+
+		v2.EXPECT().UpdateAuthorizer(mock.Anything, "api-1", "auth-1", mock.MatchedBy(func(in *apigatewayv2.UpdateAuthorizerInput) bool {
+			return aws.ToString(in.Name) == "renamed" &&
+				len(in.IdentitySource) == 1 &&
+				in.IdentitySource[0] == "$request.header.Authorization"
+		})).Return(&apigwv2types.Authorizer{AuthorizerId: aws.String("auth-1"), Name: aws.String("renamed")}, nil)
+		result, err := callTool(t, reg, "apigateway_update_authorizer",
+			`{"apiId":"api-1","authorizerId":"auth-1","name":"renamed"}`)
+		require.NoError(t, err)
+		require.Equal(t, "renamed", asJSONMap(t, result)["Name"])
+
+		v2.EXPECT().UpdateAuthorizer(mock.Anything, "api-1", "auth-1", mock.MatchedBy(func(in *apigatewayv2.UpdateAuthorizerInput) bool {
+			return len(in.IdentitySource) == 2 &&
+				in.IdentitySource[0] == "$request.header.Auth" &&
+				in.IdentitySource[1] == "$request.querystring.Name"
+		})).Return(&apigwv2types.Authorizer{AuthorizerId: aws.String("auth-1")}, nil)
+		_, err = callTool(t, reg, "apigateway_update_authorizer",
+			`{"apiId":"api-1","authorizerId":"auth-1","identitySource":["$request.header.Auth","$request.querystring.Name"]}`)
+		require.NoError(t, err)
+
+		v2.EXPECT().UpdateAuthorizer(mock.Anything, "api-1", "auth-1", mock.Anything).
+			Return(nil, fakeAPIError{code: "BadRequestException", message: "bad authorizer"})
+		_, err = callTool(t, reg, "apigateway_update_authorizer", `{"apiId":"api-1","authorizerId":"auth-1"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("delete authorizer v2 validation, error, success", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_authorizer", `{"authorizerId":"auth-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+		_, err = callTool(t, reg, "apigateway_delete_authorizer", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "authorizerId is required")
+
+		v2.EXPECT().DeleteAuthorizer(mock.Anything, "api-1", "auth-1").
+			Return(fakeAPIError{code: "NotFoundException", message: "authorizer missing"})
+		_, err = callTool(t, reg, "apigateway_delete_authorizer", `{"apiId":"api-1","authorizerId":"auth-1"}`)
+		require.Error(t, err)
+
+		regOK, _, v2OK := newAPIGWTestRegistry(t, false)
+		v2OK.EXPECT().DeleteAuthorizer(mock.Anything, "api-1", "auth-1").Return(nil)
+		result, err := callTool(t, regOK, "apigateway_delete_authorizer", `{"apiId":"api-1","authorizerId":"auth-1"}`)
+		require.NoError(t, err)
+		m := asJSONMap(t, result)
+		require.Equal(t, true, m["deleted"])
+		require.Equal(t, "auth-1", m["authorizerId"])
+	})
+
+	t.Run("get authorizer v1 validation, success, error", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_authorizer_v1", `{"authorizerId":"auth-v1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+
+		v1.EXPECT().GetAuthorizer(mock.Anything, "rest-1", "auth-v1").
+			Return(&apigwtypes.Authorizer{Id: aws.String("auth-v1"), Name: aws.String("cognito")}, nil)
+		result, err := callTool(t, reg, "apigateway_get_authorizer_v1", `{"restApiId":"rest-1","authorizerId":"auth-v1"}`)
+		require.NoError(t, err)
+		require.Equal(t, "auth-v1", asJSONMap(t, result)["Id"])
+
+		regErr, v1Err, _ := newAPIGWTestRegistry(t, false)
+		v1Err.EXPECT().GetAuthorizer(mock.Anything, "rest-1", "auth-v1").Return(nil, fakeAPIError{code: "NotFoundException", message: "authorizer missing"})
+		_, err = callTool(t, regErr, "apigateway_get_authorizer_v1", `{"restApiId":"rest-1","authorizerId":"auth-v1"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("update authorizer v1 validation and all field patch branches", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_update_authorizer_v1", `{"authorizerId":"auth-v1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+
+		v1.EXPECT().UpdateAuthorizer(mock.Anything, "rest-1", "auth-v1", mock.MatchedBy(func(in *apigateway.UpdateAuthorizerInput) bool {
+			if len(in.PatchOperations) != 4 {
+				return false
+			}
+			return aws.ToString(in.PatchOperations[0].Path) == "/name" &&
+				aws.ToString(in.PatchOperations[0].Value) == "renamed" &&
+				aws.ToString(in.PatchOperations[1].Path) == "/authorizerUri" &&
+				aws.ToString(in.PatchOperations[1].Value) == "arn:aws:lambda:fn" &&
+				aws.ToString(in.PatchOperations[2].Path) == "/authorizerCredentials" &&
+				aws.ToString(in.PatchOperations[2].Value) == "arn:aws:iam::role" &&
+				aws.ToString(in.PatchOperations[3].Path) == "/identitySource" &&
+				aws.ToString(in.PatchOperations[3].Value) == "method.request.header.Auth"
+		})).Return(&apigwtypes.Authorizer{Id: aws.String("auth-v1")}, nil)
+		_, err = callTool(t, reg, "apigateway_update_authorizer_v1",
+			`{"restApiId":"rest-1","authorizerId":"auth-v1","name":"renamed","authorizerUri":"arn:aws:lambda:fn","authorizerCredentials":"arn:aws:iam::role","identitySource":"method.request.header.Auth"}`)
+		require.NoError(t, err)
+
+		v1.EXPECT().UpdateAuthorizer(mock.Anything, "rest-1", "auth-v1", mock.MatchedBy(func(in *apigateway.UpdateAuthorizerInput) bool {
+			return len(in.PatchOperations) == 1 && aws.ToString(in.PatchOperations[0].Path) == "/name"
+		})).Return(&apigwtypes.Authorizer{Id: aws.String("auth-v1")}, nil)
+		_, err = callTool(t, reg, "apigateway_update_authorizer_v1",
+			`{"restApiId":"rest-1","authorizerId":"auth-v1","name":"ignored","patchOperations":[{"op":"replace","path":"/name","value":"renamed"}]}`)
+		require.NoError(t, err)
+	})
+
+	t.Run("delete authorizer v1 validation, error, success", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_authorizer_v1", `{"authorizerId":"auth-v1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_delete_authorizer_v1", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "authorizerId is required")
+
+		v1.EXPECT().DeleteAuthorizer(mock.Anything, "rest-1", "auth-v1").
+			Return(fakeAPIError{code: "NotFoundException", message: "authorizer missing"})
+		_, err = callTool(t, reg, "apigateway_delete_authorizer_v1", `{"restApiId":"rest-1","authorizerId":"auth-v1"}`)
+		require.Error(t, err)
+
+		regOK, v1OK, _ := newAPIGWTestRegistry(t, false)
+		v1OK.EXPECT().DeleteAuthorizer(mock.Anything, "rest-1", "auth-v1").Return(nil)
+		result, err := callTool(t, regOK, "apigateway_delete_authorizer_v1", `{"restApiId":"rest-1","authorizerId":"auth-v1"}`)
+		require.NoError(t, err)
+		m := asJSONMap(t, result)
+		require.Equal(t, true, m["deleted"])
+		require.Equal(t, "auth-v1", m["authorizerId"])
+	})
+}
+
+func TestAPIGateway_PatchOperationsBranches(t *testing.T) {
+	t.Run("update rest api explicit patch operations with all optional fields", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().UpdateRestApi(mock.Anything, mock.MatchedBy(func(in *apigateway.UpdateRestApiInput) bool {
+			if len(in.PatchOperations) != 2 {
+				return false
+			}
+			first := in.PatchOperations[0]
+			second := in.PatchOperations[1]
+			return first.Op == apigwtypes.OpReplace &&
+				aws.ToString(first.Path) == "/name" &&
+				aws.ToString(first.Value) == "renamed" &&
+				aws.ToString(first.From) == "/old-name" &&
+				second.Op == apigwtypes.OpRemove &&
+				second.Path == nil && second.Value == nil && second.From == nil
+		})).Return(&apigateway.UpdateRestApiOutput{Name: aws.String("renamed")}, nil)
+		result, err := callTool(t, reg, "apigateway_update_rest_api",
+			`{"restApiId":"rest-1","name":"ignored","description":"ignored","patchOperations":[{"op":"replace","path":"/name","value":"renamed","from":"/old-name"},{"op":"remove"}]}`)
+		require.NoError(t, err)
+		require.Equal(t, "renamed", asJSONMap(t, result)["Name"])
+	})
+
+	t.Run("update stage v1 all derived patch fields", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().UpdateStage(mock.Anything, mock.MatchedBy(func(in *apigateway.UpdateStageInput) bool {
+			if len(in.PatchOperations) != 6 {
+				return false
+			}
+			return aws.ToString(in.PatchOperations[0].Path) == "/deploymentId" &&
+				aws.ToString(in.PatchOperations[0].Value) == "dep-2" &&
+				aws.ToString(in.PatchOperations[1].Path) == "/description" &&
+				aws.ToString(in.PatchOperations[1].Value) == "updated" &&
+				aws.ToString(in.PatchOperations[2].Path) == "/cacheClusterEnabled" &&
+				aws.ToString(in.PatchOperations[2].Value) == "true" &&
+				aws.ToString(in.PatchOperations[3].Path) == "/cacheClusterSize" &&
+				aws.ToString(in.PatchOperations[3].Value) == "0.5" &&
+				aws.ToString(in.PatchOperations[4].Path) == "/documentationVersion" &&
+				aws.ToString(in.PatchOperations[4].Value) == "v1" &&
+				aws.ToString(in.PatchOperations[5].Path) == "/tracingEnabled" &&
+				aws.ToString(in.PatchOperations[5].Value) == "false"
+		})).Return(&apigateway.UpdateStageOutput{StageName: aws.String("prod")}, nil)
+		result, err := callTool(t, reg, "apigateway_update_stage_v1",
+			`{"restApiId":"rest-1","stageName":"prod","deploymentId":"dep-2","description":"updated","cacheClusterEnabled":true,"cacheClusterSize":"0.5","documentationVersion":"v1","tracingEnabled":false}`)
+		require.NoError(t, err)
+		require.Equal(t, "prod", asJSONMap(t, result)["StageName"])
+	})
+
+	t.Run("update stage v1 explicit patch operations skips derived fields", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().UpdateStage(mock.Anything, mock.MatchedBy(func(in *apigateway.UpdateStageInput) bool {
+			return len(in.PatchOperations) == 1 && aws.ToString(in.PatchOperations[0].Path) == "/description"
+		})).Return(&apigateway.UpdateStageOutput{StageName: aws.String("prod")}, nil)
+		_, err := callTool(t, reg, "apigateway_update_stage_v1",
+			`{"restApiId":"rest-1","stageName":"prod","deploymentId":"ignored","patchOperations":[{"op":"replace","path":"/description","value":"updated"}]}`)
+		require.NoError(t, err)
+	})
+}
+
+func TestAPIGateway_RemainingValidationAndErrorBranches(t *testing.T) {
+	validationCases := []struct {
+		name string
+		tool string
+		args string
+		want string
+	}{
+		{"create integration apiId", "apigateway_create_integration", `{"integrationType":"MOCK"}`, "apiId is required"},
+		{"get stages apiId", "apigateway_get_stages", `{}`, "apiId is required"},
+		{"create stage apiId", "apigateway_create_stage", `{"stageName":"prod"}`, "apiId is required"},
+		{"list authorizers v2 apiId", "apigateway_list_authorizers", `{}`, "apiId is required"},
+		{"create authorizer v2 apiId", "apigateway_create_authorizer", `{"name":"a","authorizerType":"JWT"}`, "apiId is required"},
+		{"invoke url v2 apiId", "apigateway_get_invoke_url_v2_get", `{"stage":"prod"}`, "apiId is required"},
+		{"invoke url v2 stage", "apigateway_get_invoke_url_v2_get", `{"apiId":"api-1"}`, "stage is required"},
+		{"delete rest api restApiId", "apigateway_delete_rest_api", `{}`, "restApiId is required"},
+		{"create resource restApiId", "apigateway_create_resource", `{"parentId":"res-1","pathPart":"x"}`, "restApiId is required"},
+		{"delete resource restApiId", "apigateway_delete_resource", `{"resourceId":"res-1"}`, "restApiId is required"},
+		{"get method restApiId", "apigateway_get_method", `{"resourceId":"res-1","httpMethod":"GET"}`, "restApiId is required"},
+		{"delete deployment restApiId", "apigateway_delete_deployment", `{"deploymentId":"dep-1"}`, "restApiId is required"},
+		{"create stage v1 restApiId", "apigateway_create_stage_v1", `{"stageName":"prod","deploymentId":"dep-1"}`, "restApiId is required"},
+		{"create stage v1 stageName", "apigateway_create_stage_v1", `{"restApiId":"rest-1","deploymentId":"dep-1"}`, "stageName is required"},
+		{"get stages v1 restApiId", "apigateway_get_stages_v1", `{}`, "restApiId is required"},
+		{"update stage v1 restApiId", "apigateway_update_stage_v1", `{"stageName":"prod"}`, "restApiId is required"},
+		{"update stage v1 stageName", "apigateway_update_stage_v1", `{"restApiId":"rest-1"}`, "stageName is required"},
+		{"list authorizers v1 restApiId", "apigateway_list_authorizers_v1", `{}`, "restApiId is required"},
+		{"create authorizer v1 restApiId", "apigateway_create_authorizer_v1", `{"name":"a","type":"TOKEN"}`, "restApiId is required"},
+		{"update authorizer v1 authorizerId", "apigateway_update_authorizer_v1", `{"restApiId":"rest-1"}`, "authorizerId is required"},
+	}
+	for _, tc := range validationCases {
+		t.Run(tc.name, func(t *testing.T) {
+			reg, _, _ := newAPIGWTestRegistry(t, false)
+			_, err := callTool(t, reg, tc.tool, tc.args)
+			require.Error(t, err)
+			require.Contains(t, ErrorText(err), tc.want)
+		})
+	}
+
+	t.Run("delete rest api non-nil output", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().DeleteRestApi(mock.Anything, mock.Anything).Return(&apigateway.DeleteRestApiOutput{}, nil)
+		result, err := callTool(t, reg, "apigateway_delete_rest_api", `{"restApiId":"rest-1"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("delete resource error and non-nil output", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().DeleteResource(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "resource missing"})
+		_, err := callTool(t, reg, "apigateway_delete_resource", `{"restApiId":"rest-1","resourceId":"res-1"}`)
+		require.Error(t, err)
+
+		regOut, v1Out, _ := newAPIGWTestRegistry(t, false)
+		v1Out.EXPECT().DeleteResource(mock.Anything, mock.Anything).Return(&apigateway.DeleteResourceOutput{}, nil)
+		result, err := callTool(t, regOut, "apigateway_delete_resource", `{"restApiId":"rest-1","resourceId":"res-1"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("delete deployment error and non-nil output", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		v1.EXPECT().DeleteDeployment(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "deployment missing"})
+		_, err := callTool(t, reg, "apigateway_delete_deployment", `{"restApiId":"rest-1","deploymentId":"dep-1"}`)
+		require.Error(t, err)
+
+		regOut, v1Out, _ := newAPIGWTestRegistry(t, false)
+		v1Out.EXPECT().DeleteDeployment(mock.Anything, mock.Anything).Return(&apigateway.DeleteDeploymentOutput{}, nil)
+		result, err := callTool(t, regOut, "apigateway_delete_deployment", `{"restApiId":"rest-1","deploymentId":"dep-1"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+}
+
+func TestAPIGateway_CoverageRemainingHandlers(t *testing.T) {
+	t.Run("delete api validation, error, non-nil output", func(t *testing.T) {
+		reg, _, v2 := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_api", `{}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "apiId is required")
+
+		v2.EXPECT().DeleteApi(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "api missing"})
+		_, err = callTool(t, reg, "apigateway_delete_api", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+
+		regOut, _, v2Out := newAPIGWTestRegistry(t, false)
+		v2Out.EXPECT().DeleteApi(mock.Anything, mock.Anything).Return(&apigatewayv2.DeleteApiOutput{}, nil)
+		result, err := callTool(t, regOut, "apigateway_delete_api", `{"apiId":"api-1"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("get integration validation, success, error", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_integration", `{"resourceId":"res-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_get_integration", `{"restApiId":"rest-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "resourceId is required")
+
+		v1.EXPECT().GetIntegration(mock.Anything, mock.MatchedBy(func(in *apigateway.GetIntegrationInput) bool {
+			return aws.ToString(in.RestApiId) == "rest-1" &&
+				aws.ToString(in.ResourceId) == "res-1" &&
+				aws.ToString(in.HttpMethod) == "GET"
+		})).Return(&apigateway.GetIntegrationOutput{
+			Type: apigwtypes.IntegrationTypeMock,
+			Uri:  aws.String("http://example.test"),
+		}, nil)
+		result, err := callTool(t, reg, "apigateway_get_integration", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.NoError(t, err)
+		require.Equal(t, "MOCK", asJSONMap(t, result)["Type"])
+
+		regErr, v1Err, _ := newAPIGWTestRegistry(t, false)
+		v1Err.EXPECT().GetIntegration(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "method missing"})
+		_, err = callTool(t, regErr, "apigateway_get_integration", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("delete integration v1 validation, error, non-nil output", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_integration_v1", `{"resourceId":"res-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_delete_integration_v1", `{"restApiId":"rest-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "resourceId is required")
+
+		v1.EXPECT().DeleteIntegration(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "integration missing"})
+		_, err = callTool(t, reg, "apigateway_delete_integration_v1", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+
+		regOut, v1Out, _ := newAPIGWTestRegistry(t, false)
+		v1Out.EXPECT().DeleteIntegration(mock.Anything, mock.Anything).Return(&apigateway.DeleteIntegrationOutput{}, nil)
+		result, err := callTool(t, regOut, "apigateway_delete_integration_v1", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("put method validation and upstream error", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_put_method", `{}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_put_method", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "resourceId is required")
+		_, err = callTool(t, reg, "apigateway_put_method", `{"restApiId":"rest-1","resourceId":"res-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "httpMethod is required")
+
+		v1.EXPECT().PutMethod(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "ConflictException", message: "method exists"})
+		_, err = callTool(t, reg, "apigateway_put_method", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET","authorizationType":"NONE"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("put integration validation and upstream error", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_put_integration", `{}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_put_integration", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "resourceId is required")
+		_, err = callTool(t, reg, "apigateway_put_integration", `{"restApiId":"rest-1","resourceId":"res-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "httpMethod is required")
+
+		v1.EXPECT().PutIntegration(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "BadRequestException", message: "bad integration"})
+		_, err = callTool(t, reg, "apigateway_put_integration", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET","type":"MOCK"}`)
+		require.Error(t, err)
+	})
+
+	t.Run("delete method validation, error, marker, non-nil output", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_method", `{}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_delete_method", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "resourceId is required")
+
+		v1.EXPECT().DeleteMethod(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "method missing"})
+		_, err = callTool(t, reg, "apigateway_delete_method", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.Error(t, err)
+
+		regMarker, v1Marker, _ := newAPIGWTestRegistry(t, false)
+		v1Marker.EXPECT().DeleteMethod(mock.Anything, mock.Anything).Return((*apigateway.DeleteMethodOutput)(nil), nil)
+		result, err := callTool(t, regMarker, "apigateway_delete_method", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.NoError(t, err)
+		m := asJSONMap(t, result)
+		require.Equal(t, true, m["deleted"])
+		require.Equal(t, "GET", m["httpMethod"])
+
+		regOut, v1Out, _ := newAPIGWTestRegistry(t, false)
+		v1Out.EXPECT().DeleteMethod(mock.Anything, mock.Anything).Return(&apigateway.DeleteMethodOutput{}, nil)
+		result, err = callTool(t, regOut, "apigateway_delete_method", `{"restApiId":"rest-1","resourceId":"res-1","httpMethod":"GET"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("delete stage v1 validation, error, non-nil output", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_delete_stage_v1", `{"stageName":"prod"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_delete_stage_v1", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "stageName is required")
+
+		v1.EXPECT().DeleteStage(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "stage missing"})
+		_, err = callTool(t, reg, "apigateway_delete_stage_v1", `{"restApiId":"rest-1","stageName":"prod"}`)
+		require.Error(t, err)
+
+		regOut, v1Out, _ := newAPIGWTestRegistry(t, false)
+		v1Out.EXPECT().DeleteStage(mock.Anything, mock.Anything).Return(&apigateway.DeleteStageOutput{}, nil)
+		result, err := callTool(t, regOut, "apigateway_delete_stage_v1", `{"restApiId":"rest-1","stageName":"prod"}`)
+		require.NoError(t, err)
+		require.NotNil(t, result)
+	})
+
+	t.Run("get invoke url v1 validation, error, success", func(t *testing.T) {
+		reg, v1, _ := newAPIGWTestRegistry(t, false)
+		_, err := callTool(t, reg, "apigateway_get_invoke_url_v1_get", `{"stage":"dev"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "restApiId is required")
+		_, err = callTool(t, reg, "apigateway_get_invoke_url_v1_get", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+		require.Contains(t, ErrorText(err), "stage is required")
+
+		v1.EXPECT().GetInvokeUrl(mock.Anything, "rest-1", "dev").Return("", fakeAPIError{code: "NotFoundException", message: "stage missing"})
+		_, err = callTool(t, reg, "apigateway_get_invoke_url_v1_get", `{"restApiId":"rest-1","stage":"dev"}`)
+		require.Error(t, err)
+
+		regOK, v1OK, _ := newAPIGWTestRegistry(t, false)
+		v1OK.EXPECT().GetInvokeUrl(mock.Anything, "rest-1", "dev").Return("https://rest-1.execute-api.local/dev", nil)
+		result, err := callTool(t, regOK, "apigateway_get_invoke_url_v1_get", `{"restApiId":"rest-1","stage":"dev"}`)
+		require.NoError(t, err)
+		require.Equal(t, "https://rest-1.execute-api.local/dev", asJSONMap(t, result)["invokeUrl"])
+	})
+
+	t.Run("misc read handlers errors and success", func(t *testing.T) {
+		reg, v1, v2 := newAPIGWTestRegistry(t, false)
+		v2.EXPECT().GetIntegrations(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "api missing"})
+		_, err := callTool(t, reg, "apigateway_get_integrations", `{"apiId":"api-1"}`)
+		require.Error(t, err)
+
+		v2.EXPECT().GetInvokeUrl(mock.Anything, "api-1", "prod", "HTTPS").Return("", fakeAPIError{code: "NotFoundException", message: "stage missing"})
+		_, err = callTool(t, reg, "apigateway_get_invoke_url_v2_get", `{"apiId":"api-1","stage":"prod","protocolType":"HTTPS"}`)
+		require.Error(t, err)
+
+		v1.EXPECT().GetRestApi(mock.Anything, mock.MatchedBy(func(in *apigateway.GetRestApiInput) bool {
+			return aws.ToString(in.RestApiId) == "rest-1"
+		})).Return(&apigateway.GetRestApiOutput{Id: aws.String("rest-1"), Name: aws.String("alpha")}, nil)
+		result, err := callTool(t, reg, "apigateway_get_rest_api", `{"restApiId":"rest-1"}`)
+		require.NoError(t, err)
+		require.Equal(t, "alpha", asJSONMap(t, result)["Name"])
+
+		regErr, v1Err, _ := newAPIGWTestRegistry(t, false)
+		v1Err.EXPECT().GetRestApi(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "rest api missing"})
+		_, err = callTool(t, regErr, "apigateway_get_rest_api", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+
+		v1.EXPECT().GetStages(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "stages missing"})
+		_, err = callTool(t, reg, "apigateway_get_stages_v1", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+
+		v1.EXPECT().GetResources(mock.Anything, mock.Anything).Return(nil, fakeAPIError{code: "NotFoundException", message: "resources missing"})
+		_, err = callTool(t, reg, "apigateway_get_resources", `{"restApiId":"rest-1"}`)
+		require.Error(t, err)
+	})
 }

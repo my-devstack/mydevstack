@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestGlobalToolRegistration_AllBatchServicesAndS3 registers the 27 S3 tools
-// plus all 125 batch-1 tools into one registry/server and asserts the total
-// count and global name uniqueness (152 tools, no collisions).
-func TestGlobalToolRegistration_AllBatchServicesAndS3(t *testing.T) {
+// TestGlobalToolRegistration_AllServices registers the 27 S3 tools plus all
+// 125 service tools into one registry/server and asserts the total count and
+// global name uniqueness (152 tools, no collisions).
+func TestGlobalToolRegistration_AllServices(t *testing.T) {
 	registry := mcpservice.NewRegistry(false)
 	proxy := mockports.NewProxyService(t)
 
@@ -41,7 +41,7 @@ func TestGlobalToolRegistration_AllBatchServicesAndS3(t *testing.T) {
 		require.NoError(t, reg.adapter(srv), "register %s MCP adapter tools", reg.name)
 	}
 
-	const wantTotal = 152 // 27 S3 + 125 batch 1
+	const wantTotal = 152 // 27 S3 + 125 service tools
 	names := srv.ToolNames()
 	require.Len(t, names, wantTotal)
 

@@ -403,7 +403,7 @@ after(async () => {
   }
 })
 
-test('tools/list: 152 unique tools with batch-1 service counts, schemas and annotations', { timeout: 15000 }, async () => {
+test('tools/list: 152 unique tools with per-service counts, schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
   const names = tools.map((t) => t.name)
   assert.equal(tools.length, 152, `expected 152 tools, got ${tools.length}`)
@@ -497,7 +497,7 @@ test('tools/list: 152 unique tools with batch-1 service counts, schemas and anno
   assert.equal(byName.ecs_list_clusters.inputSchema.properties.nextToken.type, 'string')
 })
 
-test('representative reads work for all 9 batch-1 services plus API Gateway V1 and V2', { timeout: 15000 }, async () => {
+test('representative reads work for all 9 covered services plus API Gateway V1 and V2', { timeout: 15000 }, async () => {
   for (const [name, args, pick] of READS) {
     const res = await main.call(name, args)
     assert.equal(res.isError, false, `${name} failed: ${res.text}`)
@@ -955,7 +955,7 @@ test('pagination arguments are accepted and invalid token returns MCP error', { 
   assert.equal(badToken.text, 'tool "sns_list_topics": InvalidParameter: Invalid parameter: NextToken')
 })
 
-test('READ_ONLY_MODE=true blocks all batch-1 mutating services with exact error and allows reads', { timeout: 20000 }, async () => {
+test('READ_ONLY_MODE=true blocks all covered mutating services with exact error and allows reads', { timeout: 20000 }, async () => {
   for (const [name, args, pick] of READS) {
     const res = await ro.call(name, args)
     assert.equal(res.isError, false, `${name} read failed in read-only mode: ${res.text}`)

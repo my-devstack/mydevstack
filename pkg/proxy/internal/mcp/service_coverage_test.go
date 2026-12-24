@@ -13,8 +13,8 @@ import (
 	mockports "github.com/my-devstack/mydevstack/pkg/proxy/mocks/ports"
 )
 
-// batch1Services maps each batch-1 OpenAPI spec file to its MCP tool prefix.
-var batch1Services = []struct {
+// serviceSpecs maps each OpenAPI spec file to its MCP tool prefix.
+var serviceSpecs = []struct {
 	prefix string
 	spec   string
 	count  int
@@ -63,7 +63,7 @@ func operationIDsFromSpec(t *testing.T, path string) []string {
 	return ids
 }
 
-func TestBatch1_Coverage_AllServicesMatchSpecs(t *testing.T) {
+func TestServiceCoverage_AllSpecsMatch(t *testing.T) {
 	registry := NewRegistry(false)
 	proxy := mockports.NewProxyService(t)
 
@@ -88,7 +88,7 @@ func TestBatch1_Coverage_AllServicesMatchSpecs(t *testing.T) {
 
 	expected := make(map[string]string)
 	total := 0
-	for _, svc := range batch1Services {
+	for _, svc := range serviceSpecs {
 		specPath := filepath.Join("..", "..", "..", "api", "services", svc.spec)
 		ids := operationIDsFromSpec(t, specPath)
 		if len(ids) != svc.count {
@@ -115,12 +115,12 @@ func TestBatch1_Coverage_AllServicesMatchSpecs(t *testing.T) {
 	}
 	for name := range byName {
 		if _, ok := expected[name]; !ok {
-			t.Errorf("extra registered tool %q not present in any batch-1 spec", name)
+			t.Errorf("extra registered tool %q not present in any service spec", name)
 		}
 	}
 }
 
-func TestBatch1_GlobalUniquenessWithS3(t *testing.T) {
+func TestGlobalToolUniquenessWithS3(t *testing.T) {
 	registry := NewRegistry(false)
 	proxy := mockports.NewProxyService(t)
 
@@ -140,7 +140,7 @@ func TestBatch1_GlobalUniquenessWithS3(t *testing.T) {
 	}
 
 	tools := registry.Tools()
-	const wantTotal = 152 // 27 S3 + 125 batch 1
+	const wantTotal = 152 // 27 S3 + 125 service tools
 	if len(tools) != wantTotal {
 		t.Fatalf("registered tools = %d, want %d", len(tools), wantTotal)
 	}
@@ -150,38 +150,5 @@ func TestBatch1_GlobalUniquenessWithS3(t *testing.T) {
 			t.Fatalf("duplicate tool name %q", spec.Name)
 		}
 		seen[spec.Name] = struct{}{}
-	}
-}
-
-func TestBatch1_ServiceRegistrationCounts(t *testing.T) {
-	proxy := mockports.NewProxyService(t)
-
-	cases := []struct {
-		name     string
-		prefix   string
-		count    int
-		register func(*Registry) error
-	}{
-		{"apigateway", "apigateway", 53, func(r *Registry) error { return RegisterAPIGateway(r, proxy) }},
-		{"dynamodb", "dynamodb", 16, func(r *Registry) error { return RegisterDynamoDB(r, proxy) }},
-		{"dynamodbstreams", "dynamodbstreams", 4, func(r *Registry) error { return RegisterDynamoDBStreams(r, proxy) }},
-		{"msk", "msk", 5, func(r *Registry) error { return RegisterMSK(r, proxy) }},
-		{"cloudformation", "cloudformation", 6, func(r *Registry) error { return RegisterCloudFormation(r, proxy) }},
-		{"rds", "rds", 7, func(r *Registry) error { return RegisterRDS(r, proxy) }},
-		{"sns", "sns", 8, func(r *Registry) error { return RegisterSNS(r, proxy) }},
-		{"ssm", "ssm", 9, func(r *Registry) error { return RegisterSSM(r, proxy) }},
-		{"ecs", "ecs", 17, func(r *Registry) error { return RegisterECS(r, proxy) }},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			reg := NewRegistry(false)
-			require.NoError(t, tc.register(reg))
-			tools := reg.Tools()
-			require.Len(t, tools, tc.count)
-			prefix := tc.prefix + "_"
-			for _, tool := range tools {
-				require.Contains(t, tool.Name, prefix, "tool %q missing prefix %q", tool.Name, prefix)
-			}
-		})
 	}
 }

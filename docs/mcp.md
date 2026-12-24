@@ -90,7 +90,7 @@ Registered services and prefixes:
 | SNS | `sns_` | 8 |
 | SSM | `ssm_` | 9 |
 | ECS | `ecs_` | 17 |
-| **Total** | | **152** (27 S3 + 125 batch 1) |
+| **Total** | | **152** (27 S3 + 125 across 9 services) |
 
 ### DynamoDB Streams long tool names
 
@@ -136,7 +136,7 @@ v2-only tools: `apigateway_get_apis`, `apigateway_create_api`, `apigateway_get_a
 Each tool has a typed JSON input schema (`type: "object"`, camelCase argument names), a description, an MCP title, and annotations:
 
 - `readOnlyHint: true` for read operations (`read` in tool tables), `false` for mutating operations.
-- `destructiveHint: true` for destructive operations (`destructive` in tool tables): every `delete`/`remove`/`unsubscribe`/`deregister`/`stop`/`updateTimeToLive` delete-or-replace tool across S3 and the 9 batch services (for example `s3_delete_bucket`, `s3_put_bucket_policy`, `apigateway_delete_api`, `dynamodb_delete_item`, `ecs_stop_task`). Non-destructive mutating tools are marked `write`.
+- `destructiveHint: true` for destructive operations (`destructive` in tool tables): every `delete`/`remove`/`unsubscribe`/`deregister`/`stop`/`updateTimeToLive` delete-or-replace tool across S3 and the 9 other services (for example `s3_delete_bucket`, `s3_put_bucket_policy`, `apigateway_delete_api`, `dynamodb_delete_item`, `ecs_stop_task`). Non-destructive mutating tools are marked `write`.
 
 Call results are structured JSON (MCP `structuredContent` plus a JSON text content fallback). Errors are returned as MCP tool errors (`isError: true`).
 
@@ -435,7 +435,7 @@ Arguments are camelCase JSON objects.
 {"bucket": "my-bucket", "configuration": {"Rules": [{"ID": "expire-logs", "Status": "Enabled", "Filter": {"Prefix": "logs/"}, "Expiration": {"Days": 30}}]}}
 ```
 
-### Batch 1 services (read + write)
+### Additional service tools (read + write)
 
 ```json
 // apigateway_get_apis
