@@ -13128,7 +13128,7 @@ info:
     name: MIT
     url: https://github.com/my-devstack/mydevstack/blob/main/LICENSE
   title: MyDevStack AWS Proxy API
-  version: 1.18.0
+  version: 1.18.2
 openapi: 3.0.0
 paths:
   /apigateway/apis:

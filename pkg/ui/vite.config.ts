@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
+import openapiSpecChunks from './vite-plugins/openapi-spec-chunks'
 
 export default defineConfig(({ mode }) => {
   // Load env variables
@@ -13,7 +14,10 @@ export default defineConfig(({ mode }) => {
   console.log(`[Vite] AWS Proxy target: ${target}`)
 
   return {
-    plugins: [vue()],
+    plugins: [
+      vue(),
+      openapiSpecChunks({ specPath: resolve(__dirname, '../api/openapi.yaml') }),
+    ],
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src'),
