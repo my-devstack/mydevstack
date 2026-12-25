@@ -22,7 +22,7 @@ The proxy is the only process that reads `config.yaml` / env vars. The UI is a s
 | `GITHUB_REPO` | `https://github.com/my-devstack/mydevstack` | Repo URL used by the version check. |
 | `VERSION_CHECK_HOURS` | `24` | How often the proxy polls GitHub for a newer release. |
 | `READ_ONLY_MODE` | `false` | `true` locks the proxy + UI to read-only. See [Read-only mode](#read-only-mode). Also blocks mutating MCP tools. |
-| `MCP_ENABLED` | `true` | Start the MCP Streamable HTTP server with the proxy. |
+| `MCP_ENABLED` | `false` | Opt-in: set `true` to start the MCP Streamable HTTP server with the proxy. Default `false` binds no MCP listener. |
 | `MCP_HOST` | `127.0.0.1:8082` | MCP listen address as single `host:port` (no `MCP_PORT`). Endpoint path `/mcp`. `0.0.0.0:8082` exposes it outside localhost. Invalid `host:port` fails config load with `invalid mcp.host ...`. |
 
 MCP server details, tool names and examples: [MCP server](./mcp.md).
@@ -41,7 +41,7 @@ github_repo: https://github.com/my-devstack/mydevstack
 version_check_hours: 24
 read_only_mode: false
 mcp:
-  enabled: true
+  enabled: false
   host: 127.0.0.1:8082
 ```
 
@@ -67,7 +67,7 @@ CONFIG_FILE=/etc/mydevstack/config.yaml ./mydevstack-proxy
 | What | Default | Notes |
 |---|---|---|
 | Go proxy | `http://localhost:8081` | Override with `PROXY_PORT`. |
-| MCP server | `http://127.0.0.1:8082/mcp` | Override bind address with `MCP_HOST`; endpoint path is `/mcp`. See [MCP server](./mcp.md). |
+| MCP server | `http://127.0.0.1:8082/mcp` (only when `MCP_ENABLED=true`) | Opt-in; default `false` binds no listener. Override bind address with `MCP_HOST`; endpoint path is `/mcp`. See [MCP server](./mcp.md). |
 | UI (dev) | `http://localhost:3000` | `make run-ui`. |
 | UI (container) | `http://localhost:3000` | Same port, static build served by nginx. |
 | Emulator | `http://localhost:4566` | Override with `AWS_ENDPOINT`. |
@@ -121,7 +121,7 @@ The UI exposes the same action via the region selector in the top bar. Changing 
 
 The proxy can expose its service operations as MCP (Model Context Protocol) tools over Streamable HTTP.
 
-- `MCP_ENABLED=true` (default) starts the MCP server alongside the HTTP proxy.
+- Opt-in: set `MCP_ENABLED=true` (env) or `mcp.enabled: true` (config file) to start the MCP server alongside the HTTP proxy. Default `false` binds no MCP listener; startup logs `MCP server disabled (set MCP_ENABLED=true to enable)`.
 - `MCP_HOST` is a single `host:port` string (default `127.0.0.1:8082`). There is no `MCP_PORT`.
 - Endpoint: `http://<MCP_HOST>/mcp`.
 - `READ_ONLY_MODE=true` blocks mutating MCP tools with a tool error; read-only tools still work.

@@ -271,8 +271,24 @@ after(async () => {
   }
 })
 
-test('initialize + tools/list: 27 unique S3 tools with typed schemas and annotations', { timeout: 15000 }, async () => {
+test('initialize + tools/list: 287 unique tools (27 S3 + 125 batch 1 + 135 batch 2) with typed schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
+  assert.equal(tools.length, 287, `expected 287 tools, got ${tools.length}`)
+  assert.equal(new Set(tools.map((t) => t.name)).size, 287, 'tool names not unique')
+  const batch2Prefixes = [
+    'vpc',
+    'iam',
+    'ec2',
+    'cloudfront',
+    'sqs',
+    'secretsmanager',
+    'cloudwatchlogs',
+    'cloudwatch',
+    'stepfunctions',
+  ]
+  for (const prefix of batch2Prefixes) {
+    assert.ok(tools.some((t) => t.name.startsWith(`${prefix}_`)), `missing batch-2 tools for ${prefix}`)
+  }
   const s3Tools = tools.filter((t) => t.name.startsWith('s3_'))
   const names = s3Tools.map((t) => t.name)
   assert.equal(s3Tools.length, 27, `expected 27 S3 tools, got ${s3Tools.length} of ${tools.length}`)
@@ -444,4 +460,51 @@ test('READ_ONLY_MODE=true blocks mutating tools and allows reads', { timeout: 15
   assert.equal(list.isError, false, list.text)
   assert.ok(Array.isArray(list.parsed.buckets))
   assert.equal(list.parsed.buckets.some((b) => b.name === bucket), false, 'blocked create persisted bucket')
+})
+
+test('MCP disabled by default: unset MCP_ENABLED starts healthy proxy, no MCP listener, disabled log', { timeout: 15000 }, async () => {
+  const proxyPort = '18085'
+  const mcpHost = '127.0.0.1:18086'
+  const env = {
+    ...process.env,
+    AWS_ENDPOINT: EMULATOR,
+    PROXY_PORT: proxyPort,
+    MCP_HOST: mcpHost,
+  }
+  delete env.MCP_ENABLED
+  const child = spawn(BIN, [], { cwd: REPO_ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  let logs = ''
+  child.stdout.on('data', (d) => (logs += d))
+  child.stderr.on('data', (d) => (logs += d))
+  const proc = { child, label: 'default-off proxy', getLogs: () => logs }
+  try {
+    let healthy = false
+    const deadline = Date.now() + 8000
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`default-off proxy exited code=${child.exitCode}\n${logs}`)
+      try {
+        const res = await fetch(`http://127.0.0.1:${proxyPort}/health`)
+        if (res.status === 200) {
+          healthy = true
+          break
+        }
+      } catch {
+        /* retry */
+      }
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    assert.ok(healthy, `default-off proxy not healthy: ${logs}`)
+    assert.match(logs, /MCP server disabled \(set MCP_ENABLED=true to enable\)/)
+    const reachable = await fetch(`http://${mcpHost}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).then(
+      (r) => `status:${r.status}`,
+      () => 'refused',
+    )
+    assert.equal(reachable, 'refused', `MCP endpoint reachable while disabled: ${reachable}`)
+  } finally {
+    await stopProxy(proc)
+  }
 })

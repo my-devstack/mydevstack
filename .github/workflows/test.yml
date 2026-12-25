@@ -232,6 +232,8 @@ jobs:
         working-directory: pkg/test
 
       - name: Build and start servers
+        env:
+          MCP_ENABLED: 'true'
         run: |
           pkill -f "go run" 2>/dev/null || true
           pkill -f vite 2>/dev/null || true
@@ -258,6 +260,12 @@ jobs:
       - name: Run E2E tests
         run: pnpm run test:e2e
         working-directory: pkg/test
+
+      - name: Run MCP smoke tests
+        run: pnpm run test:mcp
+        working-directory: pkg/test
+        env:
+          MCP_ENABLED: 'true'
 
       - name: Cleanup
         if: always()

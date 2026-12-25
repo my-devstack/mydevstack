@@ -5,3 +5,7 @@ aws:
   access_key: ${AWS_ACCESS_KEY}
   secret_key: ${AWS_SECRET_KEY}
 emulator: ${EMULATOR}
+# MCP Streamable HTTP server (opt-in). Set mcp.enabled: true or MCP_ENABLED=true.
+mcp:
+  enabled: false
+  host: 127.0.0.1:8082

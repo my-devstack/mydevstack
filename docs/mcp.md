@@ -6,9 +6,11 @@ MyDevStack proxy exposes its AWS-emulator operations as **MCP (Model Context Pro
 
 | Setting | Default | Notes |
 |---|---|---|
-| `MCP_ENABLED` | `true` | `false` disables the MCP server; the HTTP proxy keeps running. |
+| `MCP_ENABLED` | `false` | Opt-in: set `MCP_ENABLED=true` (env) or `mcp.enabled: true` (config file) to start the MCP server; the HTTP proxy keeps running when disabled. |
 | `MCP_HOST` | `127.0.0.1:8082` | Single `host:port` string (no `MCP_PORT`). |
-| Endpoint path | `/mcp` | Full URL: `http://127.0.0.1:8082/mcp`. |
+| Endpoint path | `/mcp` | Full URL: `http://127.0.0.1:8082/mcp` (only when enabled). |
+
+MCP is disabled by default: with `MCP_ENABLED` unset (or `false`), no listener binds on `MCP_HOST`, and startup logs `MCP server disabled (set MCP_ENABLED=true to enable)`.
 
 Bind address follows `MCP_HOST`; `127.0.0.1:8082` and `0.0.0.0:8082` are both valid. Invalid values (missing port, non-numeric port, out-of-range port, empty host) fail startup with `invalid mcp.host "<value>": ...`.
 
@@ -90,7 +92,16 @@ Registered services and prefixes:
 | SNS | `sns_` | 8 |
 | SSM | `ssm_` | 9 |
 | ECS | `ecs_` | 17 |
-| **Total** | | **152** (27 S3 + 125 across 9 services) |
+| VPC | `vpc_` | 32 |
+| IAM | `iam_` | 29 |
+| EC2 | `ec2_` | 14 |
+| CloudFront | `cloudfront_` | 10 |
+| SQS | `sqs_` | 10 |
+| Secrets Manager | `secretsmanager_` | 10 |
+| CloudWatch Logs | `cloudwatchlogs_` | 10 |
+| CloudWatch | `cloudwatch_` | 10 |
+| Step Functions | `stepfunctions_` | 10 |
+| **Total** | | **287** (27 S3 + 125 batch 1 + 135 batch 2) |
 
 ### DynamoDB Streams long tool names
 
@@ -102,6 +113,15 @@ The `dynamodb-streams.yaml` spec already prefixes its operationIds with `dynamod
 - `dynamodbstreams_dynamodb_streams_get_records`
 
 All 4 DynamoDB Streams tools are read-only (`readOnlyHint: true`); the service has no write or destructive tools.
+
+### Batch 2 naming and behavior quirks
+
+- **VPC duplicated prefix**: `vpc.yaml` operationIds already start with `vpc` (`vpcDescribeVpcs`, ...). With the `vpc_` service prefix, tool names repeat it by design — e.g. `vpc_vpc_describe_vpcs`, `vpc_vpc_create_vpc`, `vpc_vpc_delete_vpc`.
+- **Secrets Manager GET-style operation**: `getRandomPasswordGET` normalizes to `secretsmanager_get_random_password_get`.
+- **CloudWatch legacy variant**: `cloudwatch_get_metric_data` (metric data queries) and `cloudwatch_get_metric_data_legacy` (POST-style `metricDataQueries` body) are distinct tools.
+- **IAM combined operations**: `iam_list_policies_or_get_by_arn` lists managed policies or fetches one when `policyArn` is supplied (same pattern as `ssm_describe_parameters_or_batch_get`); `iam_update_access_key_status` activates or deactivates an access key.
+- **IAM `iam_list_users_for_group`**: backed by `GetGroup` output and returns `{Users, IsTruncated, Marker}` (not `GetGroupUsers`).
+- **Secrets Manager values**: `secretsmanager_get_secret_value` and `secretsmanager_create_secret` / `secretsmanager_put_secret_value` intentionally return/accept secret values; values are never written to logs or error text.
 
 ### DynamoDB serialization
 
@@ -352,6 +372,187 @@ All `operationId` values from `pkg/api/services/s3.yaml` are exposed:
 | `ecs_create_service` | write | Create an ECS service. |
 | `ecs_describe_service` | read | Describe an ECS service by name or ARN. |
 | `ecs_delete_service` | destructive | Delete an ECS service. |
+
+## VPC tools (32)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `vpc_vpc_describe_vpcs` | read | Describe VPCs with optional IDs, filters and pagination. |
+| `vpc_vpc_describe_subnets` | read | Describe subnets with optional IDs, filters and pagination. |
+| `vpc_vpc_describe_route_tables` | read | Describe route tables with optional IDs, filters and pagination. |
+| `vpc_vpc_describe_internet_gateways` | read | Describe internet gateways with optional filters and pagination. |
+| `vpc_vpc_describe_nat_gateways` | read | Describe NAT gateways with optional filters and pagination. |
+| `vpc_vpc_describe_network_acls` | read | Describe network ACLs with optional filters and pagination. |
+| `vpc_vpc_describe_flow_logs` | read | Describe VPC flow logs with optional filters and pagination. |
+| `vpc_vpc_describe_elastic_ips` | read | Describe Elastic IP addresses. |
+| `vpc_vpc_create_vpc` | write | Create a VPC with a CIDR block. |
+| `vpc_vpc_create_subnet` | write | Create a subnet in a VPC. |
+| `vpc_vpc_create_route_table` | write | Create a route table in a VPC. |
+| `vpc_vpc_create_route` | write | Create a route in a route table. |
+| `vpc_vpc_associate_route_table` | write | Associate a route table with a subnet. |
+| `vpc_vpc_disassociate_route_table` | write | Disassociate a route table association. |
+| `vpc_vpc_create_internet_gateway` | write | Create an internet gateway. |
+| `vpc_vpc_attach_internet_gateway` | write | Attach an internet gateway to a VPC. |
+| `vpc_vpc_detach_internet_gateway` | destructive | Detach an internet gateway from a VPC. |
+| `vpc_vpc_create_nat_gateway` | write | Create a NAT gateway in a subnet. |
+| `vpc_vpc_create_network_acl` | write | Create a network ACL in a VPC. |
+| `vpc_vpc_create_network_acl_entry` | write | Create an entry in a network ACL. |
+| `vpc_vpc_create_flow_logs` | write | Create VPC flow logs for resources. |
+| `vpc_vpc_allocate_elastic_ip` | write | Allocate an Elastic IP address. |
+| `vpc_vpc_delete_vpc` | destructive | Delete a VPC by ID. |
+| `vpc_vpc_delete_subnet` | destructive | Delete a subnet by ID. |
+| `vpc_vpc_delete_route_table` | destructive | Delete a route table by ID. |
+| `vpc_vpc_delete_route` | destructive | Delete a route from a route table. |
+| `vpc_vpc_delete_internet_gateway` | destructive | Delete an internet gateway by ID. |
+| `vpc_vpc_delete_nat_gateway` | destructive | Delete a NAT gateway by ID. |
+| `vpc_vpc_delete_network_acl` | destructive | Delete a network ACL by ID. |
+| `vpc_vpc_delete_network_acl_entry` | destructive | Delete an entry from a network ACL. |
+| `vpc_vpc_delete_flow_logs` | destructive | Delete VPC flow logs by ID. |
+| `vpc_vpc_release_elastic_ip` | destructive | Release an Elastic IP address. |
+
+## IAM tools (29)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `iam_list_users` | read | List IAM users with optional path prefix and pagination. |
+| `iam_get_user` | read | Get an IAM user by name. |
+| `iam_list_access_keys` | read | List access keys for an IAM user. |
+| `iam_list_roles` | read | List IAM roles with optional path prefix and pagination. |
+| `iam_get_role` | read | Get an IAM role by name. |
+| `iam_list_attached_role_policies` | read | List managed policies attached to an IAM role. |
+| `iam_get_role_policy` | read | Get an inline policy embedded in an IAM role. |
+| `iam_list_role_policies` | read | List inline policy names for an IAM role. |
+| `iam_list_policies_or_get_by_arn` | read | List IAM managed policies, or get one policy when policyArn is supplied. |
+| `iam_list_groups` | read | List IAM groups with optional path prefix and pagination. |
+| `iam_get_group` | read | Get an IAM group by name. |
+| `iam_list_users_for_group` | read | List IAM users that belong to a group. |
+| `iam_list_groups_for_user` | read | List IAM groups that a user belongs to. |
+| `iam_list_user_policies` | read | List inline policy names for an IAM user. |
+| `iam_create_user` | write | Create an IAM user. |
+| `iam_create_access_key` | write | Create an access key for an IAM user. |
+| `iam_update_access_key_status` | write | Activate or deactivate an IAM access key. |
+| `iam_create_role` | write | Create an IAM role with a trust policy. |
+| `iam_attach_role_policy` | write | Attach a managed policy to an IAM role. |
+| `iam_create_policy` | write | Create a managed IAM policy. |
+| `iam_create_group` | write | Create an IAM group. |
+| `iam_add_user_to_group` | write | Add an IAM user to a group. |
+| `iam_delete_user` | destructive | Delete an IAM user by name. |
+| `iam_delete_access_key` | destructive | Delete an IAM access key. |
+| `iam_delete_role` | destructive | Delete an IAM role by name. |
+| `iam_detach_role_policy` | destructive | Detach a managed policy from an IAM role. |
+| `iam_delete_policy` | destructive | Delete a managed IAM policy by ARN. |
+| `iam_delete_group` | destructive | Delete an IAM group by name. |
+| `iam_remove_user_from_group` | destructive | Remove an IAM user from a group. |
+
+## EC2 tools (14)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `ec2_describe_instances` | read | Describe EC2 instances with optional filters and pagination. |
+| `ec2_describe_instance` | read | Describe a single EC2 instance by ID. |
+| `ec2_describe_key_pairs` | read | Describe EC2 key pairs. |
+| `ec2_describe_security_groups` | read | Describe EC2 security groups. |
+| `ec2_run_instance` | write | Launch EC2 instances. |
+| `ec2_start_instance` | write | Start a stopped EC2 instance by ID. |
+| `ec2_stop_instance` | destructive | Stop a running EC2 instance by ID. |
+| `ec2_create_key_pair` | write | Create an EC2 key pair. |
+| `ec2_import_key_pair` | write | Import a public key as an EC2 key pair. |
+| `ec2_create_security_group` | write | Create an EC2 security group. |
+| `ec2_authorize_security_group_ingress` | write | Authorize inbound rules on an EC2 security group. |
+| `ec2_terminate_instance` | destructive | Terminate an EC2 instance by ID. |
+| `ec2_delete_key_pair` | destructive | Delete an EC2 key pair by name. |
+| `ec2_delete_security_group` | destructive | Delete an EC2 security group by ID. |
+
+## CloudFront tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `cloudfront_list_distributions` | read | List CloudFront distributions. |
+| `cloudfront_get_distribution` | read | Get a CloudFront distribution by ID. |
+| `cloudfront_list_invalidations` | read | List invalidations for a CloudFront distribution. |
+| `cloudfront_list_origin_access_controls` | read | List CloudFront origin access controls. |
+| `cloudfront_create_distribution` | write | Create a CloudFront distribution from a simplified DTO. |
+| `cloudfront_update_distribution` | write | Update a CloudFront distribution by ID. |
+| `cloudfront_create_invalidation` | write | Create an invalidation for paths on a CloudFront distribution. |
+| `cloudfront_create_origin_access_control` | write | Create a CloudFront origin access control. |
+| `cloudfront_delete_distribution` | destructive | Disable and delete a CloudFront distribution by ID. |
+| `cloudfront_delete_origin_access_control` | destructive | Delete a CloudFront origin access control by ID. |
+
+## SQS tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `sqs_list_queues` | read | List SQS queues with optional name prefix and pagination. |
+| `sqs_get_queue_url` | read | Get the URL for an SQS queue by name. |
+| `sqs_get_queue_attributes` | read | Get attributes for an SQS queue by name or URL. |
+| `sqs_receive_message` | read | Receive messages from an SQS queue by name or URL. |
+| `sqs_create_queue` | write | Create a standard or FIFO SQS queue with optional attributes and tags. |
+| `sqs_set_queue_attributes` | write | Set attributes on an SQS queue by name or URL. |
+| `sqs_send_message` | write | Send a message to an SQS queue by name or URL. |
+| `sqs_delete_queue` | destructive | Delete an SQS queue by name or URL. |
+| `sqs_delete_message` | destructive | Delete a message from an SQS queue using its receipt handle. |
+| `sqs_purge_queue` | destructive | Purge all messages from an SQS queue. |
+
+## Secrets Manager tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `secretsmanager_list_secrets` | read | List Secrets Manager secrets with optional filters and pagination. |
+| `secretsmanager_describe_secret` | read | Describe metadata and versions for a Secrets Manager secret. |
+| `secretsmanager_get_secret_value` | read | Get the decrypted value of a Secrets Manager secret. |
+| `secretsmanager_get_random_password_get` | read | Generate a random password with optional complexity rules. |
+| `secretsmanager_create_secret` | write | Create a Secrets Manager secret with an optional string or binary value. |
+| `secretsmanager_update_secret` | write | Update a Secrets Manager secret description or value. |
+| `secretsmanager_restore_secret` | write | Restore a Secrets Manager secret scheduled for deletion. |
+| `secretsmanager_rotate_secret` | write | Configure or trigger rotation for a Secrets Manager secret. |
+| `secretsmanager_put_secret_value` | write | Store a new value version for a Secrets Manager secret. |
+| `secretsmanager_delete_secret` | destructive | Delete or schedule deletion of a Secrets Manager secret. |
+
+## CloudWatch Logs tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `cloudwatchlogs_describe_log_groups` | read | List CloudWatch log groups with optional name prefix and pagination. |
+| `cloudwatchlogs_describe_log_streams` | read | List log streams in a CloudWatch log group. |
+| `cloudwatchlogs_get_log_events` | read | Read events from a CloudWatch log stream. |
+| `cloudwatchlogs_describe_metric_filters` | read | List metric filters for a CloudWatch log group. |
+| `cloudwatchlogs_create_log_group` | write | Create a CloudWatch log group. |
+| `cloudwatchlogs_put_retention_policy` | write | Set the retention period for a CloudWatch log group. |
+| `cloudwatchlogs_create_log_stream` | write | Create a log stream in a CloudWatch log group. |
+| `cloudwatchlogs_put_log_events` | write | Write a batch of events to a CloudWatch log stream. |
+| `cloudwatchlogs_put_metric_filter` | write | Create or replace a metric filter on a CloudWatch log group. |
+| `cloudwatchlogs_delete_log_group` | destructive | Delete a CloudWatch log group and its streams. |
+
+## CloudWatch tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `cloudwatch_describe_alarms` | read | List CloudWatch alarms with optional filtering and pagination. |
+| `cloudwatch_describe_alarm_history` | read | Get history for a CloudWatch alarm. |
+| `cloudwatch_list_metrics` | read | List CloudWatch metrics with optional filtering. |
+| `cloudwatch_get_metric_statistics` | read | Get statistics for a CloudWatch metric over a time range. |
+| `cloudwatch_get_metric_data` | read | Get CloudWatch metric data for metric data queries. |
+| `cloudwatch_get_metric_data_legacy` | read | Get CloudWatch metric data using a POST-style request body. |
+| `cloudwatch_put_metric_alarm` | write | Create or update a CloudWatch metric alarm. |
+| `cloudwatch_set_alarm_state` | write | Set the state of a CloudWatch alarm for testing. |
+| `cloudwatch_put_metric_data` | write | Publish metric data points to CloudWatch. |
+| `cloudwatch_delete_alarms` | destructive | Delete one or more CloudWatch alarms by name. |
+
+## Step Functions tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `stepfunctions_list_state_machines` | read | List Step Functions state machines with optional pagination. |
+| `stepfunctions_describe_state_machine` | read | Describe a Step Functions state machine by ARN. |
+| `stepfunctions_list_executions` | read | List executions for a Step Functions state machine. |
+| `stepfunctions_describe_execution` | read | Describe a Step Functions execution by ARN. |
+| `stepfunctions_get_execution_history` | read | Get the event history of a Step Functions execution. |
+| `stepfunctions_create_state_machine` | write | Create a Step Functions state machine from an Amazon States Language definition. |
+| `stepfunctions_update_state_machine` | write | Update a Step Functions state machine definition or configuration. |
+| `stepfunctions_start_execution` | write | Start a Step Functions state machine execution. |
+| `stepfunctions_delete_state_machine` | destructive | Delete a Step Functions state machine by ARN. |
+| `stepfunctions_stop_execution` | destructive | Stop a running Step Functions execution. |
+
 ## Binary outputs
 
 `s3_get_object` never returns raw object bytes. It returns object metadata plus a short-lived presigned GET URL:
@@ -375,7 +576,7 @@ Use `s3_head_object` for metadata only, or `s3_presign_get_object` for a URL wit
 
 ## Read-only mode
 
-When `READ_ONLY_MODE=true`, every mutating tool (including `s3_presign_put_object`) is rejected before touching the emulator. Read-only tools still work.
+When `READ_ONLY_MODE=true`, every mutating tool across all 19 services (including `s3_presign_put_object` and batch-2 writes/destructives such as `vpc_vpc_create_vpc`, `iam_delete_user`, `sqs_send_message`, `secretsmanager_put_secret_value`, `cloudwatchlogs_delete_log_group`, `cloudwatch_put_metric_alarm`, `stepfunctions_start_execution`) is rejected before touching the emulator. Read-only tools still work.
 
 Read-only denial is an MCP tool error result:
 
@@ -499,6 +700,70 @@ Arguments are camelCase JSON objects.
 {"taskDefinition": "fam", "cluster": "c"}
 ```
 
+### Batch 2 service tools (read + write)
+
+```json
+// vpc_vpc_describe_vpcs
+{"nextToken": "tok", "maxResults": 5}
+
+// vpc_vpc_create_vpc
+{"cidrBlock": "10.0.0.0/16"}
+
+// iam_list_users
+{}
+
+// iam_create_user
+{"userName": "test-mcp-user"}
+
+// iam_list_policies_or_get_by_arn
+{"marker": "m", "maxItems": 10}
+
+// iam_list_users_for_group
+{"groupName": "test-mcp-group"}
+
+// ec2_describe_instances
+{"nextToken": "tok", "maxResults": 5}
+
+// ec2_run_instance
+{"imageId": "ami-12345678"}
+
+// cloudfront_list_distributions
+{"marker": "m", "maxItems": 10}
+
+// cloudfront_create_invalidation
+{"distributionId": "E123", "paths": ["/index.html"]}
+
+// sqs_list_queues
+{"nextToken": "tok", "maxResults": 5}
+
+// sqs_create_queue
+{"queueName": "test-q"}
+
+// secretsmanager_get_random_password_get
+{"passwordLength": 20}
+
+// secretsmanager_create_secret
+{"name": "test-mcp-secret", "secretString": "s3cr3t"}
+
+// cloudwatchlogs_describe_log_groups
+{"nextToken": "tok", "limit": 10}
+
+// cloudwatchlogs_create_log_group
+{"logGroupName": "test-mcp-logs"}
+
+// cloudwatch_get_metric_data_legacy
+{"metricDataQueries": [{"id": "m1", "expression": "m1"}]}
+
+// cloudwatch_put_metric_data
+{"namespace": "MyDevStack", "metricData": [{"MetricName": "Test", "Value": 1}]}
+
+// stepfunctions_list_state_machines
+{"maxResults": 5, "nextToken": "tok"}
+
+// stepfunctions_start_execution
+{"stateMachineArn": "arn:aws:states:us-east-1:000000000000:stateMachine:test"}
+```
+
 ### Pagination
 
 ```json
@@ -522,6 +787,46 @@ Arguments are camelCase JSON objects.
 
 // msk_list_clusters_v2
 {"maxResults": 10, "nextToken": "tok"}
+
+// Batch 2: nextToken / maxResults
+// vpc_vpc_describe_vpcs
+{"nextToken": "tok", "maxResults": 5}
+
+// ec2_describe_instances
+{"nextToken": "tok", "maxResults": 5}
+
+// sqs_list_queues
+{"nextToken": "tok", "maxResults": 5}
+
+// secretsmanager_list_secrets
+{"nextToken": "tok", "maxResults": 10}
+
+// stepfunctions_list_state_machines
+{"nextToken": "tok", "maxResults": 5}
+
+// CloudWatch Logs: limit / nextToken
+// cloudwatchlogs_describe_log_groups
+{"nextToken": "tok", "limit": 10}
+
+// cloudwatchlogs_get_log_events
+{"logGroupName": "g", "logStreamName": "s", "limit": 10, "nextToken": "tok"}
+
+// IAM / CloudFront: marker / maxItems
+// iam_list_policies_or_get_by_arn
+{"marker": "m", "maxItems": 10}
+
+// iam_list_users
+{"marker": "m", "maxItems": 10}
+
+// cloudfront_list_distributions
+{"marker": "m", "maxItems": 10}
+
+// CloudWatch alarms: maxRecords / nextToken
+// cloudwatch_describe_alarms
+{"maxRecords": 10, "nextToken": "tok"}
+
+// cloudwatch_describe_alarm_history
+{"alarmName": "a", "maxRecords": 10, "nextToken": "tok"}
 ```
 
 ## Architecture
@@ -531,3 +836,4 @@ Arguments are camelCase JSON objects.
 - `pkg/proxy/internal/adapters/mcp/server.go` — Streamable HTTP server, lifecycle, tool registration, result rendering.
 - `pkg/proxy/internal/adapters/mcp/s3.go` — S3 typed schemas + annotations; delegates to `internal/mcp`.
 - `pkg/proxy/internal/application/app.go` — wiring into the existing errgroup; `RunMCP` shutdown pattern.
+- Flat per-service pattern: one `pkg/proxy/internal/mcp/<service>.go` (tool specs + handlers) and one `pkg/proxy/internal/adapters/mcp/<service>.go` (typed schemas) per service, no per-service subfolders; shared `service.go` / `server.go` stay generic. Batch 2 adds `vpc.go`, `iam.go`, `ec2.go`, `cloudfront.go`, `sqs.go`, `secretsmanager.go`, `cloudwatchlogs.go`, `cloudwatch.go`, `stepfunctions.go` and matching adapter files.

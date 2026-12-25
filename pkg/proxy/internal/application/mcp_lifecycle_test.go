@@ -130,3 +130,25 @@ func TestContainer_RunMCP_GracefulShutdown(t *testing.T) {
 		t.Fatal("MCP listener still accepting connections after shutdown")
 	}
 }
+
+func TestContainer_RunMCPIfEnabled_DefaultConfigDisabled(t *testing.T) {
+	addr := freeTCPAddr(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	wg, ctx := errgroup.WithContext(ctx)
+	cfg := testConfig()
+	cfg.MCP.Host = addr // MCP.Enabled zero value is false (opt-in default).
+	container, err := NewContainer(ctx, wg, cfg)
+	require.NoError(t, err)
+
+	assert.False(t, cfg.MCP.Enabled)
+	assert.False(t, container.RunMCPIfEnabled(), "default config must not start MCP server")
+	require.NoError(t, waitForWait(t, wg, 2*time.Second))
+
+	conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("MCP listener unexpectedly bound with default config")
+	}
+}
