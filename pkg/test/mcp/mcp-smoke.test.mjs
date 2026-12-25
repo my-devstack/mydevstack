@@ -62,6 +62,28 @@ const DESTRUCTIVE_TOOLS = [
 
 const ALL_TOOLS = [...READ_ONLY_TOOLS, ...MUTATING_TOOLS]
 
+function assertServerInstructions(result) {
+  const instructions = result?.instructions
+  assert.equal(typeof instructions, 'string', 'initialize result missing instructions string')
+  assert.ok(instructions.length > 0, 'instructions must not be empty')
+  assert.ok(instructions.length < 1500, `instructions too long: ${instructions.length} chars`)
+  for (const needle of [
+    '<service>_<operation>',
+    '27 services and 410 tools',
+    'tools/list',
+    'readOnlyHint',
+    'destructiveHint',
+    'READ_ONLY_MODE=true',
+    'maxResults',
+    'nextToken',
+    'base64',
+    'AWS_ENDPOINT',
+    'Never echo or log secrets',
+  ]) {
+    assert.ok(instructions.includes(needle), `instructions missing guidance: ${needle}`)
+  }
+}
+
 class McpClient {
   constructor(url) {
     this.url = url
@@ -114,6 +136,8 @@ class McpClient {
     assert.equal(typeof r.result?.protocolVersion, 'string')
     assert.equal(r.result?.serverInfo?.name, 'mydevstack')
     assert.equal(r.result?.serverInfo?.version, '1.19.0')
+    assertServerInstructions(r.result)
+    this.initializeResult = r.result
     const n = await this.post({ jsonrpc: '2.0', method: 'notifications/initialized' }, true)
     assert.ok(n.status === 202 || n.status === 200, `initialized notification status ${n.status}`)
     return r.result
@@ -270,6 +294,12 @@ after(async () => {
     await stopProxy(roProc)
     rmSync(TMP_DIR, { recursive: true, force: true })
   }
+})
+
+test('initialize exposes serverInfo.version 1.19.0 and server instructions', { timeout: 15000 }, async () => {
+  const info = main.initializeResult
+  assert.equal(info.serverInfo.version, '1.19.0')
+  assertServerInstructions(info)
 })
 
 test('initialize + tools/list: 410 unique tools (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3) with typed schemas and annotations', { timeout: 15000 }, async () => {

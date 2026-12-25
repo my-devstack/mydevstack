@@ -67,6 +67,18 @@ res, err := c.CallTool(ctx, callReq)
 
 Startup log line prints the endpoint: `MCP server: http://127.0.0.1:8082/mcp (Streamable HTTP)` and `MCP server listening on http://127.0.0.1:8082/mcp`.
 
+## Server instructions and discovery
+
+`ServerInstructions` in `pkg/proxy/internal/adapters/mcp/server.go` (passed via `WithInstructions`) is sent automatically as `InitializeResult.instructions`; the newer `server/discover` protocol also returns it in `DiscoverResult.instructions`. It is a concise cross-tool manual covering:
+
+- **Purpose and scale**: local AWS emulator proxy with 27 services / 410 tools.
+- **Naming**: `<service>_<operation>` (for example `s3_list_buckets`, `cognito_cognito_list_users`).
+- **Discovery**: call MCP `tools/list` to get every operation, its JSON schema, description and annotations; never assume a tool exists. There is no separate `list_services` tool — discovery uses `tools/list` plus the per-service tables below.
+- **Workflow and safety**: prefer read/list/describe before create/update/delete; inspect `readOnlyHint` and `destructiveHint` annotations (`read` / `write` / `destructive` in the tables below). With `READ_ONLY_MODE=true`, mutating tools are blocked with a read-only tool error while read-only tools still work.
+- **Shared conventions**: paginate with operation-specific arguments (`maxResults`, `limit`, `maxItems`, `pageSize`) plus continuation tokens (`nextToken`, `marker`, `position`, and similar); binary/bytes fields are base64 strings (KMS plaintext/ciphertext, Kinesis data, Lambda payload/zip); failed calls return structured, self-correctable tool errors; never echo or log secrets, tokens, plaintext or credentials; the emulator must be running at the configured `AWS_ENDPOINT`.
+
+Instructions are advisory context; clients may ignore or fail to inject them into prompts, so enforcement stays server-side (strict argument validation, read-only guard, structured error mapping). Always call `tools/list` before invoking tools.
+
 ## Tool naming
 
 Deterministic namespaced names: `<service>_<normalized_operation_id>`, where `operationId` comes from the OpenAPI spec and is converted from camelCase/PascalCase to snake_case.

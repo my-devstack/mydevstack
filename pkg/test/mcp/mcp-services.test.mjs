@@ -714,6 +714,10 @@ before(async () => {
     label: 'read-only proxy',
   })
   ro = await waitForMcp(`http://${RO_MCP_HOST}/mcp`, roProc)
+
+  // Self-heal stale test-mcp-b32-* state from a previous interrupted/failed run, then require clean state.
+  await purgeLeftovers(main)
+  await assertNoLeftovers(main, 5000)
 })
 
 after(async () => {
@@ -2540,8 +2544,8 @@ test('ECR repository, tags and auth token lifecycle through MCP tools', { timeou
   try {
     const create = await main.call('ecr_create_repository', { repositoryName })
     assert.equal(create.isError, false, create.text)
-    assert.equal(create.parsed.Repository.RepositoryName, repositoryName)
     created = true
+    assert.equal(create.parsed.Repository.RepositoryName, repositoryName)
 
     const list = await main.call('ecr_describe_repositories', { maxResults: 100 })
     assert.equal(list.isError, false, list.text)
