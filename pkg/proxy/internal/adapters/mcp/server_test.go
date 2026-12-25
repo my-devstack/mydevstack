@@ -3,6 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -234,5 +237,31 @@ func TestServer_RunServeAndCancel(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return after cancel")
+	}
+}
+
+func TestServerVersion_MatchesOpenAPISpec(t *testing.T) {
+	const want = "1.19.0"
+	if ServerVersion != want {
+		t.Fatalf("ServerVersion = %q, want %q", ServerVersion, want)
+	}
+	if serverVer != ServerVersion {
+		t.Fatalf("serverVer = %q, want %q", serverVer, ServerVersion)
+	}
+	specPath := filepath.Join("..", "..", "..", "..", "api", "openapi.definitions.yaml")
+	data, err := os.ReadFile(specPath)
+	if err != nil {
+		t.Fatalf("read openapi spec: %v", err)
+	}
+	m := regexp.MustCompile(`(?m)^\s{2}version:\s*"([^"]+)"`).FindSubmatch(data)
+	if len(m) < 2 {
+		t.Fatalf("could not parse info.version from %s", specPath)
+	}
+	got := string(m[1])
+	if got != ServerVersion {
+		t.Fatalf("OpenAPI info.version = %q, ServerVersion = %q", got, ServerVersion)
+	}
+	if got != want {
+		t.Fatalf("OpenAPI info.version = %q, want %q", got, want)
 	}
 }

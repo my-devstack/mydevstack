@@ -37,10 +37,21 @@ var serviceSpecs = []struct {
 	{"cloudwatchlogs", "cloudwatch-logs.yaml", 10},
 	{"cloudwatch", "cloudwatch.yaml", 10},
 	{"stepfunctions", "step-functions.yaml", 10},
+	{"cognito", "cognito.yaml", 34},
+	{"sesv2", "sesv2.yaml", 17},
+	{"kinesis", "kinesis.yaml", 15},
+	{"lambda", "lambda.yaml", 12},
+	{"kms", "kms.yaml", 12},
+	{"elasticache", "elasticache.yaml", 12},
+	{"ecr", "ecr.yaml", 11},
+	{"opensearch", "opensearch.yaml", 10},
 }
 
 // batch2ServiceSpecs are the B-31 service specs (exact batch total 135).
-var batch2ServiceSpecs = serviceSpecs[9:]
+var batch2ServiceSpecs = serviceSpecs[9:18]
+
+// batch3ServiceSpecs are the B-32 service specs (exact batch total 123).
+var batch3ServiceSpecs = serviceSpecs[18:]
 
 func operationIDsFromSpec(t *testing.T, path string) []string {
 	t.Helper()
@@ -97,6 +108,14 @@ func TestServiceCoverage_AllSpecsMatch(t *testing.T) {
 	require.NoError(t, RegisterCloudWatchLogs(registry, proxy))
 	require.NoError(t, RegisterCloudWatch(registry, proxy))
 	require.NoError(t, RegisterStepFunctions(registry, proxy))
+	require.NoError(t, RegisterCognito(registry, proxy))
+	require.NoError(t, RegisterSESv2(registry, proxy))
+	require.NoError(t, RegisterKinesis(registry, proxy))
+	require.NoError(t, RegisterLambda(registry, proxy))
+	require.NoError(t, RegisterKMS(registry, proxy))
+	require.NoError(t, RegisterElastiCache(registry, proxy))
+	require.NoError(t, RegisterECR(registry, proxy))
+	require.NoError(t, RegisterOpenSearch(registry, proxy))
 
 	tools := registry.Tools()
 	byName := make(map[string]ToolSpec, len(tools))
@@ -128,8 +147,8 @@ func TestServiceCoverage_AllSpecsMatch(t *testing.T) {
 		}
 	}
 
-	if total != 260 {
-		t.Fatalf("total spec tools = %d, want 260 (125 batch 1 + 135 batch 2)", total)
+	if total != 383 {
+		t.Fatalf("total spec tools = %d, want 383 (125 batch 1 + 135 batch 2 + 123 batch 3)", total)
 	}
 	if len(tools) != total {
 		t.Fatalf("registered tools = %d, want %d", len(tools), total)
@@ -165,12 +184,20 @@ func TestGlobalToolUniquenessWithS3(t *testing.T) {
 		RegisterCloudWatchLogs,
 		RegisterCloudWatch,
 		RegisterStepFunctions,
+		RegisterCognito,
+		RegisterSESv2,
+		RegisterKinesis,
+		RegisterLambda,
+		RegisterKMS,
+		RegisterElastiCache,
+		RegisterECR,
+		RegisterOpenSearch,
 	} {
 		require.NoError(t, register(registry, proxy))
 	}
 
 	tools := registry.Tools()
-	const wantTotal = 287 // 27 S3 + 125 batch 1 + 135 batch 2
+	const wantTotal = 410 // 27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3
 	if len(tools) != wantTotal {
 		t.Fatalf("registered tools = %d, want %d", len(tools), wantTotal)
 	}
@@ -206,5 +233,31 @@ func TestBatch2ServiceCoverage_Exact135(t *testing.T) {
 	}
 	if len(registry.Tools()) != 135 {
 		t.Fatalf("batch 2 registered tools = %d, want 135", len(registry.Tools()))
+	}
+}
+
+func TestBatch3ServiceCoverage_Exact123(t *testing.T) {
+	registry := NewRegistry(false)
+	proxy := mockports.NewProxyService(t)
+	for _, register := range []func(*Registry, ports.ProxyService) error{
+		RegisterCognito, RegisterSESv2, RegisterKinesis, RegisterLambda,
+		RegisterKMS, RegisterElastiCache, RegisterECR, RegisterOpenSearch,
+	} {
+		require.NoError(t, register(registry, proxy))
+	}
+	batchTotal := 0
+	for _, svc := range batch3ServiceSpecs {
+		specPath := filepath.Join("..", "..", "..", "api", "services", svc.spec)
+		ids := operationIDsFromSpec(t, specPath)
+		if len(ids) != svc.count {
+			t.Fatalf("%s: parsed %d operationIds, want %d", svc.spec, len(ids), svc.count)
+		}
+		batchTotal += len(ids)
+	}
+	if batchTotal != 123 {
+		t.Fatalf("batch 3 spec tools = %d, want 123", batchTotal)
+	}
+	if len(registry.Tools()) != 123 {
+		t.Fatalf("batch 3 registered tools = %d, want 123", len(registry.Tools()))
 	}
 }

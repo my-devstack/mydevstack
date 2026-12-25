@@ -38,6 +38,14 @@ var mcpServiceRegistrations = []mcpServiceRegistration{
 	{"CloudWatch Logs", mcpservice.RegisterCloudWatchLogs, mcpadapter.RegisterCloudWatchLogsTools},
 	{"CloudWatch", mcpservice.RegisterCloudWatch, mcpadapter.RegisterCloudWatchTools},
 	{"Step Functions", mcpservice.RegisterStepFunctions, mcpadapter.RegisterStepFunctionsTools},
+	{"Cognito", mcpservice.RegisterCognito, mcpadapter.RegisterCognitoTools},
+	{"Lambda", mcpservice.RegisterLambda, mcpadapter.RegisterLambdaTools},
+	{"KMS", mcpservice.RegisterKMS, mcpadapter.RegisterKMSTools},
+	{"ElastiCache", mcpservice.RegisterElastiCache, mcpadapter.RegisterElastiCacheTools},
+	{"Kinesis", mcpservice.RegisterKinesis, mcpadapter.RegisterKinesisTools},
+	{"ECR", mcpservice.RegisterECR, mcpadapter.RegisterECRTools},
+	{"OpenSearch", mcpservice.RegisterOpenSearch, mcpadapter.RegisterOpenSearchTools},
+	{"SESv2", mcpservice.RegisterSESv2, mcpadapter.RegisterSESv2Tools},
 }
 
 // registerMCPServices registers every service's MCP domain tools and adapter

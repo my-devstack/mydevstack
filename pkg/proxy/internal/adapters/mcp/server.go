@@ -23,7 +23,10 @@ const (
 	// EndpointPath is the Streamable HTTP MCP endpoint path.
 	EndpointPath = "/mcp"
 	serverName   = "mydevstack"
-	serverVer    = "1.0.0"
+	// ServerVersion is the MCP serverInfo.version and must match the OpenAPI
+	// info.version / release version.
+	ServerVersion = "1.19.0"
+	serverVer     = ServerVersion
 )
 
 // Server wraps mcp-go's MCP server behind a Streamable HTTP transport and

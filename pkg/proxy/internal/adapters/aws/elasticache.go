@@ -34,3 +34,39 @@ func (a *ElastiCacheAdapter) CreateReplicationGroup(ctx context.Context, input *
 func (a *ElastiCacheAdapter) DeleteReplicationGroup(ctx context.Context, input *elasticache.DeleteReplicationGroupInput) (*elasticache.DeleteReplicationGroupOutput, error) {
 	return a.client.DeleteReplicationGroup(ctx, input)
 }
+
+func (a *ElastiCacheAdapter) DescribeCacheClusters(ctx context.Context, input *elasticache.DescribeCacheClustersInput) (*elasticache.DescribeCacheClustersOutput, error) {
+	return a.client.DescribeCacheClusters(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) CreateCacheCluster(ctx context.Context, input *elasticache.CreateCacheClusterInput) (*elasticache.CreateCacheClusterOutput, error) {
+	return a.client.CreateCacheCluster(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DeleteCacheCluster(ctx context.Context, input *elasticache.DeleteCacheClusterInput) (*elasticache.DeleteCacheClusterOutput, error) {
+	return a.client.DeleteCacheCluster(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DescribeCacheParameterGroups(ctx context.Context, input *elasticache.DescribeCacheParameterGroupsInput) (*elasticache.DescribeCacheParameterGroupsOutput, error) {
+	return a.client.DescribeCacheParameterGroups(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DescribeCacheParameters(ctx context.Context, input *elasticache.DescribeCacheParametersInput) (*elasticache.DescribeCacheParametersOutput, error) {
+	return a.client.DescribeCacheParameters(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DescribeCacheSubnetGroups(ctx context.Context, input *elasticache.DescribeCacheSubnetGroupsInput) (*elasticache.DescribeCacheSubnetGroupsOutput, error) {
+	return a.client.DescribeCacheSubnetGroups(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DescribeCacheSecurityGroups(ctx context.Context, input *elasticache.DescribeCacheSecurityGroupsInput) (*elasticache.DescribeCacheSecurityGroupsOutput, error) {
+	return a.client.DescribeCacheSecurityGroups(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DescribeSnapshots(ctx context.Context, input *elasticache.DescribeSnapshotsInput) (*elasticache.DescribeSnapshotsOutput, error) {
+	return a.client.DescribeSnapshots(ctx, input)
+}
+
+func (a *ElastiCacheAdapter) DescribeUpdateActions(ctx context.Context, input *elasticache.DescribeUpdateActionsInput) (*elasticache.DescribeUpdateActionsOutput, error) {
+	return a.client.DescribeUpdateActions(ctx, input)
+}
