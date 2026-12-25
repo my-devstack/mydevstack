@@ -27,7 +27,7 @@ Full reference: [`docs/configuration.md`](docs/configuration.md).
 | `AWS_ACCESS_KEY` | `test` | AWS access key |
 | `AWS_SECRET_KEY` | `test` | AWS secret key |
 | `READ_ONLY_MODE` | `false` | When `true`, all mutating proxy requests (`POST`/`PUT`/`PATCH`/`DELETE`) return `403 {"error":"Action not allowed: server is in read-only mode","code":"READ_ONLY"}`, except `POST /proxy/region` (still allowed). UI shows a read-only banner and disables create/edit/delete actions; read/view flows keep working. Also blocks mutating MCP tools. Read at boot — requires backend restart to change. |
-| `MCP_ENABLED` | `true` | Start the MCP server (Streamable HTTP) with the proxy. Set `false` to disable. |
+| `MCP_ENABLED` | `false` | Opt-in: set `true` to start the MCP server (Streamable HTTP) alongside the proxy. Default `false` binds no MCP listener. |
 | `MCP_HOST` | `127.0.0.1:8082` | MCP bind address as single `host:port`. Endpoint path is `/mcp` (`http://127.0.0.1:8082/mcp`). Use `0.0.0.0:8082` for Docker/external access. Invalid values fail startup with a clear error. |
 
 MCP server docs: [`docs/mcp.md`](docs/mcp.md).

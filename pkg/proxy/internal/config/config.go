@@ -118,7 +118,7 @@ func setDefaults() config.ConfigMap {
 		"github_repo":         "https://github.com/my-devstack/mydevstack",
 		"version_check_hours": 24,
 		"read_only_mode":      false,
-		"mcp.enabled":         true,
+		"mcp.enabled":         false,
 		"mcp.host":            DEFAULT_MCP_HOST,
 	}
 }

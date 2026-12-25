@@ -315,7 +315,7 @@ func TestLoadConfig_ReadOnly(t *testing.T) {
 }
 
 func TestLoadConfig_MCP(t *testing.T) {
-	t.Run("defaults enabled true with default host", func(t *testing.T) {
+	t.Run("defaults disabled with default host", func(t *testing.T) {
 		clearConfigEnv()
 		defer clearConfigEnv()
 
@@ -323,8 +323,8 @@ func TestLoadConfig_MCP(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
-		if !cfg.MCP.Enabled {
-			t.Errorf("MCP.Enabled = %v, want true", cfg.MCP.Enabled)
+		if cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want false", cfg.MCP.Enabled)
 		}
 		if cfg.MCP.Host != "127.0.0.1:8082" {
 			t.Errorf("MCP.Host = %v, want 127.0.0.1:8082", cfg.MCP.Host)
@@ -334,15 +334,15 @@ func TestLoadConfig_MCP(t *testing.T) {
 	t.Run("env overrides enabled and host", func(t *testing.T) {
 		clearConfigEnv()
 		defer clearConfigEnv()
-		t.Setenv("MCP_ENABLED", "false")
+		t.Setenv("MCP_ENABLED", "true")
 		t.Setenv("MCP_HOST", "0.0.0.0:9999")
 
 		cfg, err := LoadConfig(context.Background())
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
-		if cfg.MCP.Enabled {
-			t.Errorf("MCP.Enabled = %v, want false", cfg.MCP.Enabled)
+		if !cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want true", cfg.MCP.Enabled)
 		}
 		if cfg.MCP.Host != "0.0.0.0:9999" {
 			t.Errorf("MCP.Host = %v, want 0.0.0.0:9999", cfg.MCP.Host)
@@ -405,7 +405,7 @@ func TestLoadConfig_MCP(t *testing.T) {
 		configFile := filepath.Join(t.TempDir(), "config.yaml")
 		content := `port: "8081"
 mcp:
-  enabled: false
+  enabled: true
   host: "127.0.0.1:8090"
 `
 		if err := os.WriteFile(configFile, []byte(content), 0644); err != nil {
@@ -417,21 +417,21 @@ mcp:
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
-		if cfg.MCP.Enabled {
-			t.Errorf("MCP.Enabled = %v, want false from file", cfg.MCP.Enabled)
+		if !cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want true from file", cfg.MCP.Enabled)
 		}
 		if cfg.MCP.Host != "127.0.0.1:8090" {
 			t.Errorf("MCP.Host = %v, want 127.0.0.1:8090 from file", cfg.MCP.Host)
 		}
 
-		t.Setenv("MCP_ENABLED", "true")
+		t.Setenv("MCP_ENABLED", "false")
 		t.Setenv("MCP_HOST", "0.0.0.0:8095")
 		cfg, err = LoadConfig(context.Background())
 		if err != nil {
 			t.Fatalf("LoadConfig() error = %v", err)
 		}
-		if !cfg.MCP.Enabled {
-			t.Errorf("MCP.Enabled = %v, want true from env", cfg.MCP.Enabled)
+		if cfg.MCP.Enabled {
+			t.Errorf("MCP.Enabled = %v, want false from env override", cfg.MCP.Enabled)
 		}
 		if cfg.MCP.Host != "0.0.0.0:8095" {
 			t.Errorf("MCP.Host = %v, want 0.0.0.0:8095 from env", cfg.MCP.Host)

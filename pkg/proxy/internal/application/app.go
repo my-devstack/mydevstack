@@ -78,7 +78,7 @@ func (c *Container) RunMCP() {
 // It reports whether the MCP server was started.
 func (c *Container) RunMCPIfEnabled() bool {
 	if !c.Config.MCP.Enabled {
-		log.Print("MCP server disabled (MCP_ENABLED=false)")
+		log.Print("MCP server disabled (set MCP_ENABLED=true to enable)")
 		return false
 	}
 	log.Printf("MCP server: http://%s%s (Streamable HTTP)", c.Config.MCP.Host, mcpadapter.EndpointPath)

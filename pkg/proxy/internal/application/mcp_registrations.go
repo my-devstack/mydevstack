@@ -29,6 +29,15 @@ var mcpServiceRegistrations = []mcpServiceRegistration{
 	{"SNS", mcpservice.RegisterSNS, mcpadapter.RegisterSNSTools},
 	{"SSM", mcpservice.RegisterSSM, mcpadapter.RegisterSSMTools},
 	{"ECS", mcpservice.RegisterECS, mcpadapter.RegisterECSTools},
+	{"VPC", mcpservice.RegisterVPC, mcpadapter.RegisterVPCTools},
+	{"IAM", mcpservice.RegisterIAM, mcpadapter.RegisterIAMTools},
+	{"EC2", mcpservice.RegisterEC2, mcpadapter.RegisterEC2Tools},
+	{"CloudFront", mcpservice.RegisterCloudFront, mcpadapter.RegisterCloudFrontTools},
+	{"SQS", mcpservice.RegisterSQS, mcpadapter.RegisterSQSTools},
+	{"Secrets Manager", mcpservice.RegisterSecretsManager, mcpadapter.RegisterSecretsManagerTools},
+	{"CloudWatch Logs", mcpservice.RegisterCloudWatchLogs, mcpadapter.RegisterCloudWatchLogsTools},
+	{"CloudWatch", mcpservice.RegisterCloudWatch, mcpadapter.RegisterCloudWatchTools},
+	{"Step Functions", mcpservice.RegisterStepFunctions, mcpadapter.RegisterStepFunctionsTools},
 }
 
 // registerMCPServices registers every service's MCP domain tools and adapter

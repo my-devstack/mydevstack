@@ -10,8 +10,8 @@ import (
 )
 
 // TestGlobalToolRegistration_AllServices registers the 27 S3 tools plus all
-// 125 service tools into one registry/server and asserts the total count and
-// global name uniqueness (152 tools, no collisions).
+// 260 service tools into one registry/server and asserts the total count and
+// global name uniqueness (287 tools, no collisions).
 func TestGlobalToolRegistration_AllServices(t *testing.T) {
 	registry := mcpservice.NewRegistry(false)
 	proxy := mockports.NewProxyService(t)
@@ -31,6 +31,15 @@ func TestGlobalToolRegistration_AllServices(t *testing.T) {
 		{"SNS", mcpservice.RegisterSNS, RegisterSNSTools},
 		{"SSM", mcpservice.RegisterSSM, RegisterSSMTools},
 		{"ECS", mcpservice.RegisterECS, RegisterECSTools},
+		{"VPC", mcpservice.RegisterVPC, RegisterVPCTools},
+		{"IAM", mcpservice.RegisterIAM, RegisterIAMTools},
+		{"EC2", mcpservice.RegisterEC2, RegisterEC2Tools},
+		{"CloudFront", mcpservice.RegisterCloudFront, RegisterCloudFrontTools},
+		{"SQS", mcpservice.RegisterSQS, RegisterSQSTools},
+		{"Secrets Manager", mcpservice.RegisterSecretsManager, RegisterSecretsManagerTools},
+		{"CloudWatch Logs", mcpservice.RegisterCloudWatchLogs, RegisterCloudWatchLogsTools},
+		{"CloudWatch", mcpservice.RegisterCloudWatch, RegisterCloudWatchTools},
+		{"Step Functions", mcpservice.RegisterStepFunctions, RegisterStepFunctionsTools},
 	}
 	for _, reg := range registrations {
 		require.NoError(t, reg.register(registry, proxy), "register %s MCP tools", reg.name)
@@ -41,7 +50,7 @@ func TestGlobalToolRegistration_AllServices(t *testing.T) {
 		require.NoError(t, reg.adapter(srv), "register %s MCP adapter tools", reg.name)
 	}
 
-	const wantTotal = 152 // 27 S3 + 125 service tools
+	const wantTotal = 287 // 27 S3 + 125 batch 1 + 135 batch 2
 	names := srv.ToolNames()
 	require.Len(t, names, wantTotal)
 
