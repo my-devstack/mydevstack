@@ -22,18 +22,21 @@ Thank you for your interest in contributing!
 ```
 mydevstack/
 ├── pkg/
+│   ├── api/            # OpenAPI contract package (top-level)
+│   │   ├── cmd/openapi-bundle/  # Bundler command + tests
+│   │   ├── common/     # Shared schemas + parameters
+│   │   ├── services/   # Per-service specs (source of truth)
+│   │   ├── openapi.definitions.yaml
+│   │   └── openapi.yaml # Generated bundle — never hand-edit
 │   ├── proxy/          # Go backend (chi, AWS SDK v2, hexagonal)
-│   │   ├── api/        # OpenAPI sources + generated bundle
-│   │   │   ├── services/   # Per-service specs (source of truth)
-│   │   │   ├── openapi.definitions.yaml
-│   │   │   └── openapi.yaml # Generated bundle — never hand-edit
 │   │   ├── cmd/server/ # Entry point
 │   │   ├── internal/
-│   │   │   ├── adapters/    # HTTP handlers + AWS adapters (incl. server_adapter.go)
+│   │   │   ├── adapters/{aws,http,mcp}/  # AWS, HTTP, MCP adapters
 │   │   │   ├── api/v1/      # Generated chi server/types/client — never hand-edit
-│   │   │   ├── application/ # BuildRouter, ProxyService
+│   │   │   ├── application/ # NewContainer (manual DI), BuildRouter, ProxyService
+│   │   │   ├── mcp/         # MCP service layer (tools + read-only guard)
 │   │   │   └── ports/       # Interfaces
-│   │   └── bootstrap/   # Manual DI wiring
+│   │   └── mocks/      # Generated mocks
 │   ├── ui/             # Vue 3 frontend
 │   │   └── src/
 │   │       ├── api/services/    # API clients
@@ -41,7 +44,9 @@ mydevstack/
 │   │       ├── composables/     # Vue composables
 │   │       ├── views/           # Page views
 │   │       └── router/          # Vue Router
-│   └── test/           # Playwright E2E (separate npm project)
+│   └── test/           # Playwright E2E + MCP smoke (separate npm project)
+│       ├── e2e/        # Playwright E2E tests
+│       └── mcp/        # MCP smoke tests
 ├── scripts/openapi-codegen-postprocess/  # gen-api prepare/rewrite steps
 ├── redocly.yaml        # OpenAPI lint config
 └── Makefile            # Build, test, contract commands
@@ -125,6 +130,16 @@ make test-e2e
 cd pkg/test && pnpm exec playwright test e2e/services/iam.spec.ts
 ```
 
+### MCP smoke tests
+
+Automated MCP Streamable HTTP smoke tests need Floci/LocalStack running on `:4566` and a proxy started with `MCP_ENABLED=true` (used internally by CI):
+
+```bash
+cd pkg/test && pnpm run test:mcp
+```
+
+Run twice from a clean emulator state. Covers 410 tools across 27 services, plus one read and one mutating call per service; keep project coverage >= 90%. See [`docs/mcp.md`](./docs/mcp.md).
+
 ### OpenAPI endpoint workflow (backend changes)
 
 Proxy HTTP surface is generated from the spec. Never hand-edit `pkg/api/openapi.yaml` or `pkg/proxy/internal/api/v1/v1.go`.
@@ -133,8 +148,9 @@ Proxy HTTP surface is generated from the spec. Never hand-edit `pkg/api/openapi.
 2. `make openapi` → `make openapi-lint` (keep 0 errors / 0 warnings).
 3. `make gen-api` (pinned oapi-codegen v2.7.1; types/client/embedded spec/chi server).
 4. Implement handler in `internal/adapters/http/<service>.go`; add the generated `ServerInterface` method in `internal/adapters/http/server_adapter.go` delegating to it. No manual route registration — `application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes`.
-5. Unit/integration tests only (no E2E); add wildcard slash tests if endpoint uses a wildcard.
-6. Gates: `make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`. Commit both bundle and `v1.go`; never add a parity allowlist entry for new code.
+5. **MCP tools (mandatory)**: add `internal/mcp/<service>.go` + `internal/adapters/mcp/<service>.go` + tests, register `mcpServiceRegistrations`, update coverage/registration tests and `docs/mcp.md` tool table; keep project coverage >= 90% and align MCP `ServerVersion` with the OpenAPI/release version; see `AGENTS.md`.
+6. Unit/integration tests only (no E2E); add wildcard slash tests if endpoint uses a wildcard.
+7. Gates: `make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`. Commit both bundle and `v1.go`; never add a parity allowlist entry for new code.
 
 ```bash
 make openapi          # bundle sources → openapi.yaml
@@ -149,15 +165,14 @@ Full guide: [`docs/openapi.md`](./docs/openapi.md).
 
 ## Release Process
 
-1. Update `release.json` with new versions
-2. Create a git tag with prefix `v`:
+1. Bump OpenAPI `info.version` in `pkg/api/openapi.definitions.yaml`, then regenerate the bundle and Go API (`make openapi`, `make openapi-lint`, `make gen-api`).
+2. Align MCP `ServerVersion` in `pkg/proxy/internal/adapters/mcp/server.go` and update the `[version]` section in `CHANGELOG.md`. Current next target: `1.19.0`.
+3. Create a `vX.Y.Z` tag and push it (user handles commits/tags; subagents must not commit or push):
    ```bash
-   git add release.json
-   git commit -m "Release v1.0.0"
-   git tag v1.0.0
-   git push origin v1.0.0
+   git tag v1.19.0
+   git push origin v1.19.0
    ```
-3. GitHub Actions will build and push the Docker image
+4. GitHub Actions builds multi-platform Go binaries, pushes the Docker image, and publishes the GitHub Release with changelog.
 
 ## Submitting Changes
 

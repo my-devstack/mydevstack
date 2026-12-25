@@ -61,8 +61,11 @@ See [`docs/getting-started.md`](docs/getting-started.md) for the full quickstart
 ### Using Docker Directly
 
 ```bash
-# Start your emulator first (e.g., FloCi)
-docker run -d --name floci -p 4566:4566 floci/floci:latest
+# Start your emulator first (e.g., FloCi; Docker socket needed for Lambda/ECR)
+docker run -d --name floci -p 4566:4566 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e FLOCI_SERVICES_ECR_ENABLED=true \
+  floci/floci:latest
 
 # Then run MyDevStack
 docker run -d \
@@ -105,7 +108,7 @@ pkg/proxy/internal/api/v1/v1.go # generated: types, client, embedded spec, chi s
 pkg/proxy/internal/adapters/http/server_adapter.go  # generated ServerInterface → handlers
 ```
 
-`application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes` — no manual route registration. `make spec-parity` + `make gen-api-check` guard drift. The browser UI renders the same committed bundle at [`http://localhost:3000/#/api-docs`](http://localhost:3000/#/api-docs) (API docs icon in the top bar next to **About**, tooltip **Backend Proxy API Docs**; offline Redoc, no `/openapi.yaml` endpoint). Full guide: [`docs/openapi.md`](docs/openapi.md).
+`application.BuildRouter` mounts generated routes via `ProxyHandler.RegisterGeneratedRoutes` — no manual route registration. `make spec-parity` + `make gen-api-check` guard drift. The browser UI renders the same committed bundle at [`http://localhost:3000/#/api-docs`](http://localhost:3000/#/api-docs) (API docs icon in the top bar next to **About**, tooltip **Backend Proxy API Docs**; offline RapiDoc, no `/openapi.yaml` endpoint). Full guide: [`docs/openapi.md`](docs/openapi.md).
 
 ---
 
@@ -114,7 +117,7 @@ pkg/proxy/internal/adapters/http/server_adapter.go  # generated ServerInterface 
 ```
 mydevstack/
 ├── .github/                 # GitHub workflows
-├── docs/                    # Documentation
+├── docs/                    # Docs incl. mcp.md, openapi.md, configuration.md
 ├── examples/                # Docker Compose examples
 ├── scripts/
 │   └── openapi-codegen-postprocess/  # prepare/rewrite steps for gen-api
@@ -132,14 +135,18 @@ mydevstack/
 │   ├── proxy/              # Go backend API proxy
 │   │   ├── cmd/            # Entry point (server)
 │   │   ├── internal/
-│   │   │   ├── adapters/   # HTTP + AWS adapters (hexagonal)
+│   │   │   ├── adapters/   # HTTP + AWS + MCP adapters (hexagonal)
 │   │   │   ├── api/v1/     # Generated Go API (types/client/chi server) — never hand-edit
 │   │   │   ├── application/  # BuildRouter + route snapshot testdata
+│   │   │   ├── config/     # Configuration
+│   │   │   ├── mcp/        # MCP service layer (tools consume only ports; read-only guard, annotations)
 │   │   │   └── ports/
 │   │   └── mocks/          # Generated mocks
 │   ├── ui/                 # Vue 3 frontend
 │   │   └── src/            # api/, components/, composables/, stores/, views/
-│   └── test/               # Playwright E2E tests
+│   └── test/               # Playwright E2E + MCP smoke tests
+│       ├── e2e/            # Playwright E2E tests
+│       └── mcp/            # MCP smoke tests (client handshake, tool counts, lifecycles)
 └── .env.example
 ```
 
@@ -160,8 +167,9 @@ Backend is contract-first — every endpoint starts in the OpenAPI spec:
 3. `make openapi-lint` — Redocly lint (0 errors / 0 warnings baseline).
 4. `make gen-api` — regenerate `internal/api/v1/v1.go` (pinned oapi-codegen v2.7.1). Never hand-edit the bundle or generated file.
 5. Implement handler in `internal/adapters/http/<service>.go`; add the generated `ServerInterface` method in `server_adapter.go` delegating to it. No manual route registration.
-6. Backend tests: unit/integration (`go test ./pkg/proxy/...`).
-7. Gates: `make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`. Commit both the bundle and `v1.go`.
+6. Add MCP tools (mandatory): `internal/mcp/<service>.go` + `internal/adapters/mcp/<service>.go` + tests, register in `mcpServiceRegistrations`, update coverage/registration tests, add `docs/mcp.md` tool table; see `AGENTS.md`.
+7. Backend tests: unit/integration (`go test ./pkg/proxy/...`).
+8. Gates: `make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...` (incl. `./pkg/proxy/internal/mcp/...`), `make lint-proxy`. Commit both the bundle and `v1.go`.
 
 Frontend steps: [`ADDING_SERVICES.md`](ADDING_SERVICES.md). Full spec workflow: [`docs/openapi.md`](docs/openapi.md).
 

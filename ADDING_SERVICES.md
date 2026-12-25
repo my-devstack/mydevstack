@@ -625,7 +625,7 @@ cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 | **Router** | `pkg/ui/src/router/index.ts` | Route entry |
 | **Nav** | `pkg/ui/src/components/layout/Sidebar.vue` | Navigation |
 | **E2E** | `pkg/test/e2e/services/<service>.spec.ts` | E2E tests |
-| **Total** | **16-18 files + contract/generated** | Per service |
+| **Total** | **All rows above (contract/generated, backend, MCP, docs, frontend, E2E)** | Per service |
 
 ---
 
