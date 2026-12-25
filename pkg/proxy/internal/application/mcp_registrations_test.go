@@ -56,7 +56,7 @@ func TestRegisterMCPServices_AdapterRegistrationError(t *testing.T) {
 }
 
 func TestMCPServiceRegistrations_S3FirstAndUnique(t *testing.T) {
-	assert.Len(t, mcpServiceRegistrations, 19)
+	assert.Len(t, mcpServiceRegistrations, 27)
 	assert.Equal(t, "S3", mcpServiceRegistrations[0].service)
 
 	seen := map[string]bool{}

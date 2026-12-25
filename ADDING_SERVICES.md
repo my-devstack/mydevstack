@@ -37,6 +37,35 @@ Commit both `pkg/api/openapi.yaml` and `pkg/proxy/internal/api/v1/v1.go`; never 
 
 ---
 
+### Phase 1.5: MCP tools (MANDATORY for every new service)
+
+Every `operationId` in `pkg/api/services/<service>.yaml` must be exposed as an MCP tool `<service>_<normalized_operation_id>` (camelCase/PascalCase → snake_case). Follow the flat per-service pattern; shared `internal/mcp/service.go` and `internal/adapters/mcp/server.go` stay generic.
+
+| Layer | Files |
+|-------|-------|
+| MCP service | `pkg/proxy/internal/mcp/<service>.go` + `<service>_test.go` |
+| MCP adapter | `pkg/proxy/internal/adapters/mcp/<service>.go` + `<service>_test.go` |
+| Registration | `pkg/proxy/internal/application/mcp_registrations.go` (`mcpServiceRegistrations` single slice) + `mcp_registrations_test.go` |
+| Coverage guards | `pkg/proxy/internal/mcp/service_coverage_test.go`, `pkg/proxy/internal/adapters/mcp/registration_test.go` |
+| Docs | `docs/mcp.md` — add registered-service row, tool table (exact tool names, read/write/destructive access, purpose), quirks/pagination/samples, global total |
+
+Rules:
+- MCP `<service>` tools consume **only `ports.ProxyService`** accessors; no HTTP handler or AWS adapter calls.
+- Classify tools as `read` (HTTP GET / `ReadOnly: true`), `write`, or `destructive` (`delete*`, `batchDelete*`, `remove*`, `scheduleKeyDeletion`, etc.). Never combine `readOnlyHint` and `destructiveHint`; `READ_ONLY_MODE=true` blocks every mutating tool.
+- Typed object schemas, strict `DecodeArguments`, negative pagination args rejected, base64 for binary fields, never log tokens/secrets/plaintext.
+- Update per-service and global tool counts in `service_coverage_test.go` and `registration_test.go` (baseline **410 tools / 27 registrations**).
+- MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) must equal the OpenAPI `info.version` and release version (currently `1.19.0`); note version alignment in `CHANGELOG.md` when bumping.
+- QA smoke expectation: exact new tool count + one read call and one mutating/destructive call per service; verify `READ_ONLY_MODE=true` denies the mutating tool.
+
+```bash
+go test ./pkg/proxy/internal/mcp/... ./pkg/proxy/internal/adapters/mcp/... -count=1
+go test ./pkg/proxy/... -count=1
+make unit-coverage   # keep project coverage >= 90%
+node scripts/check-doc-links.mjs
+```
+
+---
+
 ### Phase 2: Frontend API Client
 
 Create or update the API client:
@@ -577,6 +606,11 @@ cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 | **Backend** | `pkg/proxy/internal/adapters/http/<service>.go` | HTTP handler |
 | **Backend** | `pkg/proxy/internal/adapters/aws/<service>.go` | AWS adapter |
 | **Backend** | `pkg/proxy/internal/adapters/http/<service>_test.go` | Unit tests |
+| **MCP** | `pkg/proxy/internal/mcp/<service>.go` + `_test.go` | Tool specs, handlers (`ports.ProxyService` only) |
+| **MCP** | `pkg/proxy/internal/adapters/mcp/<service>.go` + `_test.go` | Typed schemas + annotations |
+| **MCP** | `pkg/proxy/internal/application/mcp_registrations.go` | `mcpServiceRegistrations` entry |
+| **MCP** | `pkg/proxy/internal/mcp/service_coverage_test.go`, `pkg/proxy/internal/adapters/mcp/registration_test.go` | Spec coverage + global count guards |
+| **Docs** | `docs/mcp.md` | Tool table, quirks, pagination, totals |
 | **API** | `pkg/ui/src/api/services/<service>.ts` | API client |
 | **API** | `pkg/ui/src/api/services/<service>.test.ts` | Unit tests |
 | **Composable** | `pkg/ui/src/composables/use<Service>.ts` | State management |
@@ -591,7 +625,7 @@ cd pkg/test && pnpm exec playwright test e2e/services/<service>.spec.ts
 | **Router** | `pkg/ui/src/router/index.ts` | Route entry |
 | **Nav** | `pkg/ui/src/components/layout/Sidebar.vue` | Navigation |
 | **E2E** | `pkg/test/e2e/services/<service>.spec.ts` | E2E tests |
-| **Total** | **16-18 files + contract/generated** | Per service |
+| **Total** | **All rows above (contract/generated, backend, MCP, docs, frontend, E2E)** | Per service |
 
 ---
 
@@ -605,8 +639,11 @@ make gen-api          # regenerate pkg/proxy/internal/api/v1/v1.go
 make gen-api-check    # fail if generated package stale
 make spec-parity      # spec ↔ chi router parity + bundle completeness
 
-# Backend tests
+# Backend + MCP tests
 go test ./pkg/proxy/...
+go test ./pkg/proxy/internal/mcp/... ./pkg/proxy/internal/adapters/mcp/... -count=1
+make unit-coverage    # keep project coverage >= 90%
+node scripts/check-doc-links.mjs
 
 # UI unit tests (all)
 cd pkg/ui && pnpm run test:run

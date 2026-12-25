@@ -6,6 +6,8 @@ MyDevStack runs three things:
 - Vue UI (port **3000**) — browser GUI.
 - AWS emulator (port **4566**) — LocalStack / Floci / MiniStack.
 
+Optional: MCP server (port **8082**, `/mcp`) — opt-in and disabled by default (`MCP_ENABLED=false`); see [MCP server](./mcp.md) and [Configuration](./configuration.md#mcp-server).
+
 Pick one path below.
 
 ## Prerequisites
@@ -30,7 +32,7 @@ Three compose variants live in `examples/docker-compose/`:
 | File | Emulator | Use when |
 |------|----------|----------|
 | `docker-compose.yml` | None (bring your own on `:4566`) | You already run LocalStack/Floci elsewhere. |
-| `docker-compose-floci.yml` | Floci (with OpenSearch + MSK mocks) | Default for most users. |
+| `docker-compose-floci.yml` | Floci (with OpenSearch + MSK mocks, Docker socket for Lambda/ECR) | Default for most users. |
 | `docker-compose-ministack.yml` | MiniStack | You prefer MiniStack. |
 
 All commands run from the repo root.
@@ -147,11 +149,13 @@ Pick one (must listen on `:4566`):
 # LocalStack:
 docker run --rm -it -p 4566:4566 localstack/localstack
 
-# Floci:
+# Floci (Docker socket needed for Lambda + ECR backing registry):
 docker run --rm -it -p 4566:4566 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
   -e FLOCI_SERVICES_OPENSEARCH_MOCK=true \
   -e FLOCI_SERVICES_MSK_MOCK=true \
-  beabys/floci:latest
+  -e FLOCI_SERVICES_ECR_ENABLED=true \
+  floci/floci:latest
 
 # MiniStack:
 docker run --rm -it -p 4566:4566 beabys/ministack:latest

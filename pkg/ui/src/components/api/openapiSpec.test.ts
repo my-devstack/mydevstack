@@ -27,7 +27,7 @@ paths:
 
     expect(spec.openapi).toBe('3.0.0')
     expect(spec.info?.title).toBe('MyDevStack AWS Proxy API')
-    expect(spec.info?.version).toBe('1.18.2')
+    expect(spec.info?.version).toBe('1.19.0')
     expect(Object.keys(spec.paths || {}).length).toBeGreaterThan(0)
     expect(Object.keys(spec.components?.schemas || {}).length).toBeGreaterThan(0)
   })

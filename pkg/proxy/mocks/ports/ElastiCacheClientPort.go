@@ -47,6 +47,89 @@ func (_m *ElastiCacheClientPort) EXPECT() *ElastiCacheClientPort_Expecter {
 	return &ElastiCacheClientPort_Expecter{mock: &_m.Mock}
 }
 
+// CreateCacheCluster provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) CreateCacheCluster(ctx context.Context, input *elasticache.CreateCacheClusterInput, opts ...func(*elasticache.Options)) (*elasticache.CreateCacheClusterOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateCacheCluster")
+	}
+
+	var r0 *elasticache.CreateCacheClusterOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.CreateCacheClusterInput, ...func(*elasticache.Options)) (*elasticache.CreateCacheClusterOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.CreateCacheClusterInput, ...func(*elasticache.Options)) *elasticache.CreateCacheClusterOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.CreateCacheClusterOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.CreateCacheClusterInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_CreateCacheCluster_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateCacheCluster'
+type ElastiCacheClientPort_CreateCacheCluster_Call struct {
+	*mock.Call
+}
+
+// CreateCacheCluster is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.CreateCacheClusterInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) CreateCacheCluster(ctx any, input any, opts ...any) *ElastiCacheClientPort_CreateCacheCluster_Call {
+	return &ElastiCacheClientPort_CreateCacheCluster_Call{Call: _e.mock.On("CreateCacheCluster",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_CreateCacheCluster_Call) Run(run func(ctx context.Context, input *elasticache.CreateCacheClusterInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_CreateCacheCluster_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.CreateCacheClusterInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.CreateCacheClusterInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_CreateCacheCluster_Call) Return(createCacheClusterOutput *elasticache.CreateCacheClusterOutput, err error) *ElastiCacheClientPort_CreateCacheCluster_Call {
+	_c.Call.Return(createCacheClusterOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_CreateCacheCluster_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.CreateCacheClusterInput, opts ...func(*elasticache.Options)) (*elasticache.CreateCacheClusterOutput, error)) *ElastiCacheClientPort_CreateCacheCluster_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateReplicationGroup provides a mock function for the type ElastiCacheClientPort
 func (_mock *ElastiCacheClientPort) CreateReplicationGroup(ctx context.Context, input *elasticache.CreateReplicationGroupInput, opts ...func(*elasticache.Options)) (*elasticache.CreateReplicationGroupOutput, error) {
 	var tmpRet mock.Arguments
@@ -126,6 +209,89 @@ func (_c *ElastiCacheClientPort_CreateReplicationGroup_Call) Return(createReplic
 }
 
 func (_c *ElastiCacheClientPort_CreateReplicationGroup_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.CreateReplicationGroupInput, opts ...func(*elasticache.Options)) (*elasticache.CreateReplicationGroupOutput, error)) *ElastiCacheClientPort_CreateReplicationGroup_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteCacheCluster provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DeleteCacheCluster(ctx context.Context, input *elasticache.DeleteCacheClusterInput, opts ...func(*elasticache.Options)) (*elasticache.DeleteCacheClusterOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteCacheCluster")
+	}
+
+	var r0 *elasticache.DeleteCacheClusterOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DeleteCacheClusterInput, ...func(*elasticache.Options)) (*elasticache.DeleteCacheClusterOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DeleteCacheClusterInput, ...func(*elasticache.Options)) *elasticache.DeleteCacheClusterOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DeleteCacheClusterOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DeleteCacheClusterInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DeleteCacheCluster_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteCacheCluster'
+type ElastiCacheClientPort_DeleteCacheCluster_Call struct {
+	*mock.Call
+}
+
+// DeleteCacheCluster is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DeleteCacheClusterInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DeleteCacheCluster(ctx any, input any, opts ...any) *ElastiCacheClientPort_DeleteCacheCluster_Call {
+	return &ElastiCacheClientPort_DeleteCacheCluster_Call{Call: _e.mock.On("DeleteCacheCluster",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DeleteCacheCluster_Call) Run(run func(ctx context.Context, input *elasticache.DeleteCacheClusterInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DeleteCacheCluster_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DeleteCacheClusterInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DeleteCacheClusterInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DeleteCacheCluster_Call) Return(deleteCacheClusterOutput *elasticache.DeleteCacheClusterOutput, err error) *ElastiCacheClientPort_DeleteCacheCluster_Call {
+	_c.Call.Return(deleteCacheClusterOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DeleteCacheCluster_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DeleteCacheClusterInput, opts ...func(*elasticache.Options)) (*elasticache.DeleteCacheClusterOutput, error)) *ElastiCacheClientPort_DeleteCacheCluster_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -213,6 +379,421 @@ func (_c *ElastiCacheClientPort_DeleteReplicationGroup_Call) RunAndReturn(run fu
 	return _c
 }
 
+// DescribeCacheClusters provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeCacheClusters(ctx context.Context, input *elasticache.DescribeCacheClustersInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheClustersOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeCacheClusters")
+	}
+
+	var r0 *elasticache.DescribeCacheClustersOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheClustersInput, ...func(*elasticache.Options)) (*elasticache.DescribeCacheClustersOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheClustersInput, ...func(*elasticache.Options)) *elasticache.DescribeCacheClustersOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeCacheClustersOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeCacheClustersInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeCacheClusters_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeCacheClusters'
+type ElastiCacheClientPort_DescribeCacheClusters_Call struct {
+	*mock.Call
+}
+
+// DescribeCacheClusters is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeCacheClustersInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeCacheClusters(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeCacheClusters_Call {
+	return &ElastiCacheClientPort_DescribeCacheClusters_Call{Call: _e.mock.On("DescribeCacheClusters",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheClusters_Call) Run(run func(ctx context.Context, input *elasticache.DescribeCacheClustersInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeCacheClusters_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeCacheClustersInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeCacheClustersInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheClusters_Call) Return(describeCacheClustersOutput *elasticache.DescribeCacheClustersOutput, err error) *ElastiCacheClientPort_DescribeCacheClusters_Call {
+	_c.Call.Return(describeCacheClustersOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheClusters_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeCacheClustersInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheClustersOutput, error)) *ElastiCacheClientPort_DescribeCacheClusters_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DescribeCacheParameterGroups provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeCacheParameterGroups(ctx context.Context, input *elasticache.DescribeCacheParameterGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheParameterGroupsOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeCacheParameterGroups")
+	}
+
+	var r0 *elasticache.DescribeCacheParameterGroupsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheParameterGroupsInput, ...func(*elasticache.Options)) (*elasticache.DescribeCacheParameterGroupsOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheParameterGroupsInput, ...func(*elasticache.Options)) *elasticache.DescribeCacheParameterGroupsOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeCacheParameterGroupsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeCacheParameterGroupsInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeCacheParameterGroups_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeCacheParameterGroups'
+type ElastiCacheClientPort_DescribeCacheParameterGroups_Call struct {
+	*mock.Call
+}
+
+// DescribeCacheParameterGroups is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeCacheParameterGroupsInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeCacheParameterGroups(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeCacheParameterGroups_Call {
+	return &ElastiCacheClientPort_DescribeCacheParameterGroups_Call{Call: _e.mock.On("DescribeCacheParameterGroups",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheParameterGroups_Call) Run(run func(ctx context.Context, input *elasticache.DescribeCacheParameterGroupsInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeCacheParameterGroups_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeCacheParameterGroupsInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeCacheParameterGroupsInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheParameterGroups_Call) Return(describeCacheParameterGroupsOutput *elasticache.DescribeCacheParameterGroupsOutput, err error) *ElastiCacheClientPort_DescribeCacheParameterGroups_Call {
+	_c.Call.Return(describeCacheParameterGroupsOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheParameterGroups_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeCacheParameterGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheParameterGroupsOutput, error)) *ElastiCacheClientPort_DescribeCacheParameterGroups_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DescribeCacheParameters provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeCacheParameters(ctx context.Context, input *elasticache.DescribeCacheParametersInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheParametersOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeCacheParameters")
+	}
+
+	var r0 *elasticache.DescribeCacheParametersOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheParametersInput, ...func(*elasticache.Options)) (*elasticache.DescribeCacheParametersOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheParametersInput, ...func(*elasticache.Options)) *elasticache.DescribeCacheParametersOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeCacheParametersOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeCacheParametersInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeCacheParameters_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeCacheParameters'
+type ElastiCacheClientPort_DescribeCacheParameters_Call struct {
+	*mock.Call
+}
+
+// DescribeCacheParameters is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeCacheParametersInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeCacheParameters(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeCacheParameters_Call {
+	return &ElastiCacheClientPort_DescribeCacheParameters_Call{Call: _e.mock.On("DescribeCacheParameters",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheParameters_Call) Run(run func(ctx context.Context, input *elasticache.DescribeCacheParametersInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeCacheParameters_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeCacheParametersInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeCacheParametersInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheParameters_Call) Return(describeCacheParametersOutput *elasticache.DescribeCacheParametersOutput, err error) *ElastiCacheClientPort_DescribeCacheParameters_Call {
+	_c.Call.Return(describeCacheParametersOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheParameters_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeCacheParametersInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheParametersOutput, error)) *ElastiCacheClientPort_DescribeCacheParameters_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DescribeCacheSecurityGroups provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeCacheSecurityGroups(ctx context.Context, input *elasticache.DescribeCacheSecurityGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheSecurityGroupsOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeCacheSecurityGroups")
+	}
+
+	var r0 *elasticache.DescribeCacheSecurityGroupsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheSecurityGroupsInput, ...func(*elasticache.Options)) (*elasticache.DescribeCacheSecurityGroupsOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheSecurityGroupsInput, ...func(*elasticache.Options)) *elasticache.DescribeCacheSecurityGroupsOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeCacheSecurityGroupsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeCacheSecurityGroupsInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeCacheSecurityGroups_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeCacheSecurityGroups'
+type ElastiCacheClientPort_DescribeCacheSecurityGroups_Call struct {
+	*mock.Call
+}
+
+// DescribeCacheSecurityGroups is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeCacheSecurityGroupsInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeCacheSecurityGroups(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call {
+	return &ElastiCacheClientPort_DescribeCacheSecurityGroups_Call{Call: _e.mock.On("DescribeCacheSecurityGroups",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call) Run(run func(ctx context.Context, input *elasticache.DescribeCacheSecurityGroupsInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeCacheSecurityGroupsInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeCacheSecurityGroupsInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call) Return(describeCacheSecurityGroupsOutput *elasticache.DescribeCacheSecurityGroupsOutput, err error) *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call {
+	_c.Call.Return(describeCacheSecurityGroupsOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeCacheSecurityGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheSecurityGroupsOutput, error)) *ElastiCacheClientPort_DescribeCacheSecurityGroups_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DescribeCacheSubnetGroups provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeCacheSubnetGroups(ctx context.Context, input *elasticache.DescribeCacheSubnetGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheSubnetGroupsOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeCacheSubnetGroups")
+	}
+
+	var r0 *elasticache.DescribeCacheSubnetGroupsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheSubnetGroupsInput, ...func(*elasticache.Options)) (*elasticache.DescribeCacheSubnetGroupsOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeCacheSubnetGroupsInput, ...func(*elasticache.Options)) *elasticache.DescribeCacheSubnetGroupsOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeCacheSubnetGroupsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeCacheSubnetGroupsInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeCacheSubnetGroups_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeCacheSubnetGroups'
+type ElastiCacheClientPort_DescribeCacheSubnetGroups_Call struct {
+	*mock.Call
+}
+
+// DescribeCacheSubnetGroups is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeCacheSubnetGroupsInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeCacheSubnetGroups(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call {
+	return &ElastiCacheClientPort_DescribeCacheSubnetGroups_Call{Call: _e.mock.On("DescribeCacheSubnetGroups",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call) Run(run func(ctx context.Context, input *elasticache.DescribeCacheSubnetGroupsInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeCacheSubnetGroupsInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeCacheSubnetGroupsInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call) Return(describeCacheSubnetGroupsOutput *elasticache.DescribeCacheSubnetGroupsOutput, err error) *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call {
+	_c.Call.Return(describeCacheSubnetGroupsOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeCacheSubnetGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeCacheSubnetGroupsOutput, error)) *ElastiCacheClientPort_DescribeCacheSubnetGroups_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DescribeReplicationGroups provides a mock function for the type ElastiCacheClientPort
 func (_mock *ElastiCacheClientPort) DescribeReplicationGroups(ctx context.Context, input *elasticache.DescribeReplicationGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeReplicationGroupsOutput, error) {
 	var tmpRet mock.Arguments
@@ -292,6 +873,172 @@ func (_c *ElastiCacheClientPort_DescribeReplicationGroups_Call) Return(describeR
 }
 
 func (_c *ElastiCacheClientPort_DescribeReplicationGroups_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeReplicationGroupsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeReplicationGroupsOutput, error)) *ElastiCacheClientPort_DescribeReplicationGroups_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DescribeSnapshots provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeSnapshots(ctx context.Context, input *elasticache.DescribeSnapshotsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeSnapshotsOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeSnapshots")
+	}
+
+	var r0 *elasticache.DescribeSnapshotsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeSnapshotsInput, ...func(*elasticache.Options)) (*elasticache.DescribeSnapshotsOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeSnapshotsInput, ...func(*elasticache.Options)) *elasticache.DescribeSnapshotsOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeSnapshotsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeSnapshotsInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeSnapshots_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeSnapshots'
+type ElastiCacheClientPort_DescribeSnapshots_Call struct {
+	*mock.Call
+}
+
+// DescribeSnapshots is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeSnapshotsInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeSnapshots(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeSnapshots_Call {
+	return &ElastiCacheClientPort_DescribeSnapshots_Call{Call: _e.mock.On("DescribeSnapshots",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeSnapshots_Call) Run(run func(ctx context.Context, input *elasticache.DescribeSnapshotsInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeSnapshots_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeSnapshotsInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeSnapshotsInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeSnapshots_Call) Return(describeSnapshotsOutput *elasticache.DescribeSnapshotsOutput, err error) *ElastiCacheClientPort_DescribeSnapshots_Call {
+	_c.Call.Return(describeSnapshotsOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeSnapshots_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeSnapshotsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeSnapshotsOutput, error)) *ElastiCacheClientPort_DescribeSnapshots_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DescribeUpdateActions provides a mock function for the type ElastiCacheClientPort
+func (_mock *ElastiCacheClientPort) DescribeUpdateActions(ctx context.Context, input *elasticache.DescribeUpdateActionsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeUpdateActionsOutput, error) {
+	var tmpRet mock.Arguments
+	if len(opts) > 0 {
+		tmpRet = _mock.Called(ctx, input, opts)
+	} else {
+		tmpRet = _mock.Called(ctx, input)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for DescribeUpdateActions")
+	}
+
+	var r0 *elasticache.DescribeUpdateActionsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeUpdateActionsInput, ...func(*elasticache.Options)) (*elasticache.DescribeUpdateActionsOutput, error)); ok {
+		return returnFunc(ctx, input, opts...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *elasticache.DescribeUpdateActionsInput, ...func(*elasticache.Options)) *elasticache.DescribeUpdateActionsOutput); ok {
+		r0 = returnFunc(ctx, input, opts...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*elasticache.DescribeUpdateActionsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *elasticache.DescribeUpdateActionsInput, ...func(*elasticache.Options)) error); ok {
+		r1 = returnFunc(ctx, input, opts...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ElastiCacheClientPort_DescribeUpdateActions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DescribeUpdateActions'
+type ElastiCacheClientPort_DescribeUpdateActions_Call struct {
+	*mock.Call
+}
+
+// DescribeUpdateActions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - input *elasticache.DescribeUpdateActionsInput
+//   - opts ...func(*elasticache.Options)
+func (_e *ElastiCacheClientPort_Expecter) DescribeUpdateActions(ctx any, input any, opts ...any) *ElastiCacheClientPort_DescribeUpdateActions_Call {
+	return &ElastiCacheClientPort_DescribeUpdateActions_Call{Call: _e.mock.On("DescribeUpdateActions",
+		append([]any{ctx, input}, opts...)...)}
+}
+
+func (_c *ElastiCacheClientPort_DescribeUpdateActions_Call) Run(run func(ctx context.Context, input *elasticache.DescribeUpdateActionsInput, opts ...func(*elasticache.Options))) *ElastiCacheClientPort_DescribeUpdateActions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *elasticache.DescribeUpdateActionsInput
+		if args[1] != nil {
+			arg1 = args[1].(*elasticache.DescribeUpdateActionsInput)
+		}
+		var arg2 []func(*elasticache.Options)
+		var variadicArgs []func(*elasticache.Options)
+		if len(args) > 2 {
+			variadicArgs = args[2].([]func(*elasticache.Options))
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeUpdateActions_Call) Return(describeUpdateActionsOutput *elasticache.DescribeUpdateActionsOutput, err error) *ElastiCacheClientPort_DescribeUpdateActions_Call {
+	_c.Call.Return(describeUpdateActionsOutput, err)
+	return _c
+}
+
+func (_c *ElastiCacheClientPort_DescribeUpdateActions_Call) RunAndReturn(run func(ctx context.Context, input *elasticache.DescribeUpdateActionsInput, opts ...func(*elasticache.Options)) (*elasticache.DescribeUpdateActionsOutput, error)) *ElastiCacheClientPort_DescribeUpdateActions_Call {
 	_c.Call.Return(run)
 	return _c
 }

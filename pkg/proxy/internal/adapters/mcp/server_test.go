@@ -3,6 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -234,5 +237,89 @@ func TestServer_RunServeAndCancel(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return after cancel")
+	}
+}
+
+func TestServerVersion_MatchesOpenAPISpec(t *testing.T) {
+	const want = "1.19.0"
+	if ServerVersion != want {
+		t.Fatalf("ServerVersion = %q, want %q", ServerVersion, want)
+	}
+	if serverVer != ServerVersion {
+		t.Fatalf("serverVer = %q, want %q", serverVer, ServerVersion)
+	}
+	specPath := filepath.Join("..", "..", "..", "..", "api", "openapi.definitions.yaml")
+	data, err := os.ReadFile(specPath)
+	if err != nil {
+		t.Fatalf("read openapi spec: %v", err)
+	}
+	m := regexp.MustCompile(`(?m)^\s{2}version:\s*"([^"]+)"`).FindSubmatch(data)
+	if len(m) < 2 {
+		t.Fatalf("could not parse info.version from %s", specPath)
+	}
+	got := string(m[1])
+	if got != ServerVersion {
+		t.Fatalf("OpenAPI info.version = %q, ServerVersion = %q", got, ServerVersion)
+	}
+	if got != want {
+		t.Fatalf("OpenAPI info.version = %q, want %q", got, want)
+	}
+}
+
+func TestServerInstructions(t *testing.T) {
+	if ServerInstructions == "" {
+		t.Fatal("ServerInstructions is empty")
+	}
+	if n := len(ServerInstructions); n < 800 || n >= 1500 {
+		t.Fatalf("ServerInstructions length = %d, want 800..1499", n)
+	}
+	for _, want := range []string{
+		"tools/list",
+		"<service>_<operation>",
+		"27 services and 410 tools",
+		"readOnlyHint",
+		"destructiveHint",
+		"READ_ONLY_MODE=true",
+		"maxResults",
+		"nextToken",
+		"base64",
+		"KMS plaintext",
+		"Kinesis data",
+		"Lambda payload",
+		"AWS_ENDPOINT",
+		"never assume a tool exists",
+		"Never echo or log secrets",
+		"s3_list_buckets",
+		"cognito_cognito_list_users",
+	} {
+		if !strings.Contains(ServerInstructions, want) {
+			t.Errorf("ServerInstructions missing %q", want)
+		}
+	}
+	if got := mcpservice.NamespacedToolName("s3", "listBuckets"); got != "s3_list_buckets" {
+		t.Errorf("example s3_list_buckets does not match NamespacedToolName: %q", got)
+	}
+	if got := mcpservice.NamespacedToolName("cognito", "cognitoListUsers"); got != "cognito_cognito_list_users" {
+		t.Errorf("example cognito_cognito_list_users does not match NamespacedToolName: %q", got)
+	}
+}
+
+func TestServerInstructions_InInitializeResult(t *testing.T) {
+	srv := NewServer(mcpservice.NewRegistry(false))
+	message := json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`)
+	resp := srv.mcpServer.HandleMessage(context.Background(), message)
+	rpcResp, ok := resp.(mcplib.JSONRPCResponse)
+	if !ok {
+		t.Fatalf("initialize response = %T, want JSONRPCResponse", resp)
+	}
+	initResult, ok := rpcResp.Result.(mcplib.InitializeResult)
+	if !ok {
+		t.Fatalf("initialize result = %T, want InitializeResult", rpcResp.Result)
+	}
+	if initResult.Instructions != ServerInstructions {
+		t.Fatalf("initialize instructions mismatch: got %d chars, want %d", len(initResult.Instructions), len(ServerInstructions))
+	}
+	if initResult.ServerInfo.Version != ServerVersion {
+		t.Fatalf("serverInfo.version = %q, want %q", initResult.ServerInfo.Version, ServerVersion)
 	}
 }

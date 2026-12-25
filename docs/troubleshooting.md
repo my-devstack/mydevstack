@@ -17,6 +17,9 @@ Symptom → cause → fix, ordered roughly by how often they hit. Commands assum
 | Docker on Linux: UI or proxy cannot reach emulator via `host.docker.internal` | `host.docker.internal` is a macOS/Windows Docker Desktop convention; on Linux it must be opted in. | Run the container with `--add-host host.docker.internal:host-gateway`, or replace `host.docker.internal` with the host LAN IP (`ip addr show docker0`). |
 | Version banner shows "update available" but GitHub releases look current | `VERSION_CHECK_HOURS` not elapsed yet, or cached response. | Wait for the next poll or restart the proxy. The poll result is cached in memory. |
 | Storybook shows blank canvas or API errors | Storybook runs on `6006` but has no proxy; API calls need a target. | Set `VITE_PROXY_BACKEND=http://localhost:8081` when starting Storybook, or rely on the mocked decorators shipped with each story. |
+| MCP endpoint unreachable / no listener on **8082** | MCP is opt-in: `MCP_ENABLED=false` by default binds no listener. | Start the proxy with `MCP_ENABLED=true` (or `mcp.enabled: true`); set `MCP_HOST=0.0.0.0:8082` for Docker/external access and publish `:8082`. Endpoint: `http://<MCP_HOST>/mcp`. See [MCP server](./mcp.md). |
+| Mutating MCP tool returns `blocked: server is in read-only mode (READ_ONLY_MODE=true)` | `READ_ONLY_MODE=true` at boot blocks every mutating MCP tool; read-only tools still work. | Restart the proxy with `READ_ONLY_MODE=false` to allow writes. See [MCP server § read-only mode](./mcp.md#read-only-mode). |
+| Floci reports `DockerUnavailableException` or ECR backing registry unavailable | Floci container lacks the Docker socket needed for Lambda execution and ECR registry. | Run Floci with `-v /var/run/docker.sock:/var/run/docker.sock` (and `-e FLOCI_SERVICES_ECR_ENABLED=true`); see [Getting Started](./getting-started.md). |
 
 ## Diagnostic commands
 
@@ -30,9 +33,10 @@ curl -s http://localhost:8081/health | jq
 # UI reachable?
 curl -I http://localhost:3000
 
-# Who owns a port?
+# Who owns a port? (8082 = MCP listener, only when MCP_ENABLED=true)
 lsof -ti:3000
 lsof -ti:8081
+lsof -ti:8082
 lsof -ti:4566
 
 # Docker containers running
