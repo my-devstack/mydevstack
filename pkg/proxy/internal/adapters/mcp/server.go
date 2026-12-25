@@ -29,6 +29,15 @@ const (
 	serverVer     = ServerVersion
 )
 
+// ServerInstructions is the cross-tool manual sent in the MCP initialize
+// response. It is intentionally concise and does not repeat per-tool
+// descriptions.
+const ServerInstructions = `MyDevStack is a local AWS emulator proxy that exposes AWS-like services as MCP tools. Tools are named <service>_<operation> (for example s3_list_buckets, cognito_cognito_list_users) across 27 services and 410 tools. Discover every operation, its JSON schema, description and annotations with tools/list; never assume a tool exists.
+
+Workflow and safety: prefer read/list/describe tools before create/update/delete; inspect readOnlyHint and destructiveHint annotations. Destructive tools delete or replace resources. When the server runs with READ_ONLY_MODE=true, mutating tools are blocked with a read-only error while read-only tools still work.
+
+Shared conventions: paginate large results with the operation's pagination arguments (maxResults, limit, maxItems, pageSize) plus continuation tokens (nextToken, marker, position, and similar). Binary/bytes fields use base64 strings (for example KMS plaintext/ciphertext, Kinesis data, Lambda payload and zip). Failed calls return structured tool errors that can be used to correct arguments. Never echo or log secrets, tokens, plaintext, or credentials. The emulator must be running at the configured AWS_ENDPOINT.`
+
 // Server wraps mcp-go's MCP server behind a Streamable HTTP transport and
 // tracks registered tool definitions for coverage tests.
 type Server struct {
@@ -47,7 +56,7 @@ func NewServer(reg *mcpservice.Registry) *Server {
 	ms := mcpserver.NewMCPServer(serverName, serverVer,
 		mcpserver.WithToolCapabilities(true),
 		mcpserver.WithRecovery(),
-		mcpserver.WithInstructions("MyDevStack local AWS emulator tools. Tool names are namespaced as <service>_<operation> (for example s3_list_buckets). Arguments are JSON objects."),
+		mcpserver.WithInstructions(ServerInstructions),
 	)
 	streamable := mcpserver.NewStreamableHTTPServer(ms, mcpserver.WithEndpointPath(EndpointPath))
 	return &Server{

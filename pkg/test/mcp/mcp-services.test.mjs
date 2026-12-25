@@ -13,9 +13,9 @@ const MAIN_PROXY_PORT = process.env.MCP_B30_PROXY_PORT || '18091'
 const MAIN_MCP_HOST = process.env.MCP_B30_MCP_HOST || '127.0.0.1:18092'
 const RO_PROXY_PORT = process.env.MCP_B30_RO_PROXY_PORT || '18093'
 const RO_MCP_HOST = process.env.MCP_B30_RO_MCP_HOST || '127.0.0.1:18094'
-const TMP_DIR = path.join(tmpdir(), `b31-mcp-smoke-${process.pid}`)
+const TMP_DIR = path.join(tmpdir(), `b32-mcp-smoke-${process.pid}`)
 const BIN = path.join(TMP_DIR, 'server')
-const PREFIX = 'test-mcp-b31-'
+const PREFIX = 'test-mcp-b32-'
 
 const SERVICE_COUNTS = {
   s3: 27,
@@ -37,6 +37,14 @@ const SERVICE_COUNTS = {
   cloudwatchlogs: 10,
   cloudwatch: 10,
   stepfunctions: 10,
+  cognito: 34,
+  sesv2: 17,
+  kinesis: 15,
+  lambda: 12,
+  kms: 12,
+  elasticache: 12,
+  ecr: 11,
+  opensearch: 10,
 }
 
 const BATCH2_SERVICES = [
@@ -75,6 +83,30 @@ const BATCH2_DESTRUCTIVE_COUNTS = {
   stepfunctions: 2,
 }
 
+const BATCH3_SERVICES = ['cognito', 'sesv2', 'kinesis', 'lambda', 'kms', 'elasticache', 'ecr', 'opensearch']
+
+const BATCH3_READ_ONLY_COUNTS = {
+  cognito: 13,
+  sesv2: 10,
+  kinesis: 6,
+  lambda: 5,
+  kms: 3,
+  elasticache: 8,
+  ecr: 7,
+  opensearch: 5,
+}
+
+const BATCH3_DESTRUCTIVE_COUNTS = {
+  cognito: 6,
+  sesv2: 2,
+  kinesis: 1,
+  lambda: 2,
+  kms: 2,
+  elasticache: 2,
+  ecr: 2,
+  opensearch: 2,
+}
+
 const READS = [
   ['apigateway_get_apis', {}, (p) => p.Items],
   ['apigateway_get_rest_apis', {}, (p) => p.Items],
@@ -100,6 +132,17 @@ const BATCH2_READS = [
   ['stepfunctions_list_state_machines', {}, (p) => p.StateMachines],
 ]
 
+const BATCH3_READS = [
+  ['cognito_list_user_pools', { maxResults: 10 }, (p) => p.UserPools],
+  ['sesv2_list_email_identities', {}, (p) => p.EmailIdentities],
+  ['kinesis_list_streams', {}, (p) => p.StreamNames],
+  ['lambda_list_functions', {}, (p) => p.Functions],
+  ['kms_list_keys', {}, (p) => p.Keys],
+  ['elasticache_describe_cache_clusters', { maxRecords: 20 }, (p) => p.CacheClusters],
+  ['ecr_describe_repositories', {}, (p) => p.Repositories],
+  ['opensearch_list_domain_names', {}, (p) => p.DomainNames],
+]
+
 const READ_ONLY_HINTS = [
   'apigateway_get_apis',
   'apigateway_get_rest_apis',
@@ -112,6 +155,7 @@ const READ_ONLY_HINTS = [
   'ssm_describe_parameters_or_batch_get',
   'ecs_list_clusters',
   ...BATCH2_READS.map(([name]) => name),
+  ...BATCH3_READS.map(([name]) => name),
 ]
 
 const WRITE_HINTS = [
@@ -135,6 +179,22 @@ const WRITE_HINTS = [
   'cloudwatchlogs_create_log_group',
   'cloudwatch_put_metric_alarm',
   'stepfunctions_start_execution',
+  'cognito_create_user_pool',
+  'cognito_initiate_auth',
+  'cognito_admin_initiate_auth',
+  'cognito_respond_to_auth_challenge',
+  'sesv2_create_email_identity',
+  'sesv2_send_email',
+  'kinesis_create_stream',
+  'kinesis_put_record',
+  'lambda_create_function',
+  'lambda_invoke_function',
+  'kms_create_key',
+  'kms_encrypt',
+  'kms_decrypt',
+  'elasticache_create_cache_cluster',
+  'ecr_create_repository',
+  'opensearch_create_domain',
 ]
 
 const DESTRUCTIVE_HINTS = [
@@ -163,6 +223,19 @@ const DESTRUCTIVE_HINTS = [
   'cloudwatch_delete_alarms',
   'stepfunctions_delete_state_machine',
   'stepfunctions_stop_execution',
+  'cognito_cognito_delete_group',
+  'cognito_delete_user_pool',
+  'sesv2_delete_email_identity',
+  'sesv2_delete_email_template',
+  'kinesis_delete_stream',
+  'lambda_delete_function',
+  'kms_schedule_key_deletion',
+  'kms_delete_alias',
+  'elasticache_delete_cache_cluster',
+  'ecr_delete_repository',
+  'ecr_batch_delete_image',
+  'opensearch_delete_domain',
+  'opensearch_remove_tags',
 ]
 
 class McpClient {
@@ -205,7 +278,7 @@ class McpClient {
       params: {
         protocolVersion: '2025-03-26',
         capabilities: {},
-        clientInfo: { name: 'qa-b31-smoke', version: '1.0.0' },
+        clientInfo: { name: 'qa-b32-smoke', version: '1.0.0' },
       },
     })
     if (r.error) throw new Error(`initialize error: ${JSON.stringify(r.error)}`)
@@ -447,6 +520,51 @@ async function scanLeftovers(client) {
     'marker',
   )
   const vpcs = (await client.call('vpc_vpc_describe_vpcs', {})).parsed?.Vpcs || []
+  const cognitoPools = await collectAll(
+    client,
+    'cognito_list_user_pools',
+    { maxResults: 60 },
+    (p) => p.UserPools || [],
+    (p) => p.NextToken,
+    'nextToken',
+  )
+  const sesv2Identities = await collectAll(
+    client,
+    'sesv2_list_email_identities',
+    { pageSize: 100 },
+    (p) => p.EmailIdentities || [],
+    (p) => p.NextToken,
+    'nextToken',
+  )
+  const sesv2Templates = await collectAll(
+    client,
+    'sesv2_list_email_templates',
+    { pageSize: 100 },
+    (p) => p.TemplatesMetadata || [],
+    (p) => p.NextToken,
+    'nextToken',
+  )
+  const kinesisStreams = await collectAll(
+    client,
+    'kinesis_list_streams',
+    { limit: 100 },
+    (p) => p.StreamNames || [],
+    () => null,
+    'exclusiveStartStreamName',
+  )
+  const lambdaFunctions = (await client.call('lambda_list_functions', { maxItems: 50 })).parsed?.Functions || []
+  const elasticacheClusters =
+    (await client.call('elasticache_describe_cache_clusters', { maxRecords: 20 })).parsed?.CacheClusters || []
+  const ecrRepositories = await collectAll(
+    client,
+    'ecr_describe_repositories',
+    { maxResults: 100 },
+    (p) => p.Repositories || [],
+    (p) => p.NextToken,
+    'nextToken',
+  )
+  const opensearchDomains =
+    (await client.call('opensearch_list_domain_names', {})).parsed?.DomainNames || []
   return {
     snsTopics: topics.map((t) => t.TopicArn).filter(matches),
     ssmParameters: params.map((p) => p.Name).filter(matches),
@@ -473,6 +591,16 @@ async function scanLeftovers(client) {
     vpcs: vpcs
       .filter((v) => typeof v.CidrBlock === 'string' && v.CidrBlock.startsWith('10.231.'))
       .map((v) => v.VpcId),
+    cognitoPools: cognitoPools.filter((p) => matches(p.Name)).map((p) => p.Id),
+    sesv2Identities: sesv2Identities.filter((i) => matches(i.IdentityName)).map((i) => i.IdentityName),
+    sesv2Templates: sesv2Templates.filter((t) => matches(t.TemplateName)).map((t) => t.TemplateName),
+    kinesisStreams: kinesisStreams.filter(matches),
+    lambdaFunctions: lambdaFunctions.filter((f) => matches(f.FunctionName)).map((f) => f.FunctionName),
+    elasticacheClusters: elasticacheClusters
+      .filter((c) => matches(c.CacheClusterId))
+      .map((c) => c.CacheClusterId),
+    ecrRepositories: ecrRepositories.filter((r) => matches(r.RepositoryName)).map((r) => r.RepositoryName),
+    opensearchDomains: opensearchDomains.filter((d) => matches(d.DomainName)).map((d) => d.DomainName),
   }
 }
 
@@ -516,6 +644,18 @@ async function purgeLeftovers(client) {
     await attempt('cloudfront_delete_origin_access_control', { originAccessControlId: id })
   }
   for (const vpcId of l.vpcs) await attempt('vpc_vpc_delete_vpc', { vpcId })
+  for (const userPoolId of l.cognitoPools) await attempt('cognito_delete_user_pool', { userPoolId })
+  for (const emailIdentity of l.sesv2Identities) await attempt('sesv2_delete_email_identity', { emailIdentity })
+  for (const templateName of l.sesv2Templates) await attempt('sesv2_delete_email_template', { templateName })
+  for (const streamName of l.kinesisStreams) await attempt('kinesis_delete_stream', { streamName })
+  for (const functionName of l.lambdaFunctions) await attempt('lambda_delete_function', { functionName })
+  for (const cacheClusterId of l.elasticacheClusters) {
+    await attempt('elasticache_delete_cache_cluster', { cacheClusterId })
+  }
+  for (const repositoryName of l.ecrRepositories) {
+    await attempt('ecr_delete_repository', { repositoryName, force: true })
+  }
+  for (const domainName of l.opensearchDomains) await attempt('opensearch_delete_domain', { domainName })
 }
 
 async function assertNoLeftovers(client, timeoutMs = 5000) {
@@ -528,7 +668,7 @@ async function assertNoLeftovers(client, timeoutMs = 5000) {
     if (Date.now() >= deadline) break
     await new Promise((r) => setTimeout(r, 100))
   }
-  assert.deepEqual(nonEmpty, {}, `test-mcp-b31 leftovers: ${JSON.stringify(nonEmpty)}`)
+  assert.deepEqual(nonEmpty, {}, `test-mcp-b32 leftovers: ${JSON.stringify(nonEmpty)}`)
 }
 
 async function waitFor(fn, predicate, timeoutMs = 5000) {
@@ -589,11 +729,11 @@ after(async () => {
   }
 })
 
-test('tools/list: 287 unique tools (135 batch 2) with per-service counts, schemas and annotations', { timeout: 15000 }, async () => {
+test('tools/list: 410 unique tools (123 batch 3) with per-service counts, schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
   const names = tools.map((t) => t.name)
-  assert.equal(tools.length, 287, `expected 287 tools, got ${tools.length}`)
-  assert.equal(new Set(names).size, 287, 'tool names not unique')
+  assert.equal(tools.length, 410, `expected 410 tools, got ${tools.length}`)
+  assert.equal(new Set(names).size, 410, 'tool names not unique')
 
   for (const prefix of Object.keys(SERVICE_COUNTS)) {
     const count = names.filter((n) => n.startsWith(`${prefix}_`)).length
@@ -609,6 +749,19 @@ test('tools/list: 287 unique tools (135 batch 2) with per-service counts, schema
     assert.equal(
       group.filter((t) => t.annotations.destructiveHint).length,
       BATCH2_DESTRUCTIVE_COUNTS[prefix],
+      `${prefix} destructive count`,
+    )
+  }
+  for (const prefix of BATCH3_SERVICES) {
+    const group = tools.filter((t) => t.name.startsWith(`${prefix}_`))
+    assert.equal(
+      group.filter((t) => t.annotations.readOnlyHint).length,
+      BATCH3_READ_ONLY_COUNTS[prefix],
+      `${prefix} read-only count`,
+    )
+    assert.equal(
+      group.filter((t) => t.annotations.destructiveHint).length,
+      BATCH3_DESTRUCTIVE_COUNTS[prefix],
       `${prefix} destructive count`,
     )
   }
@@ -741,6 +894,79 @@ test('tools/list: 287 unique tools (135 batch 2) with per-service counts, schema
   assert.equal(byName.cloudwatch_describe_alarms.inputSchema.properties.nextToken.type, 'string')
   assert.equal(byName.stepfunctions_list_state_machines.inputSchema.properties.maxResults.type, 'number')
   assert.equal(byName.stepfunctions_list_state_machines.inputSchema.properties.nextToken.type, 'string')
+
+  // Batch 3 naming quirks, schemas and pagination passthrough
+  for (const name of [
+    'cognito_cognito_list_users',
+    'cognito_cognito_update_tags',
+    'cognito_cognito_delete_group',
+    'cognito_initiate_auth',
+    'cognito_admin_initiate_auth',
+    'cognito_respond_to_auth_challenge',
+    'sesv2_list_dedicated_ip_pools',
+    'sesv2_get_custom_verification_email_template',
+    'kinesis_describe_stream',
+    'kinesis_get_records',
+    'kinesis_update_shard_count',
+    'lambda_invoke_function',
+    'kms_decrypt',
+    'elasticache_create_cache_cluster',
+    'ecr_describe_repository',
+    'ecr_update_tags',
+    'opensearch_create_domain',
+  ]) {
+    assert.ok(byName[name], `missing batch-3 tool ${name}`)
+  }
+  for (const name of ['cognito_initiate_auth', 'cognito_admin_initiate_auth', 'cognito_respond_to_auth_challenge']) {
+    assert.equal(byName[name].annotations.readOnlyHint, false, `${name} readOnlyHint`)
+    assert.equal(byName[name].annotations.destructiveHint, false, `${name} destructiveHint`)
+  }
+  assert.deepEqual(byName.cognito_cognito_list_users.inputSchema.required, ['userPoolId'])
+  assert.equal(byName.cognito_cognito_list_users.inputSchema.properties.limit.type, 'number')
+  assert.equal(byName.cognito_cognito_list_users.inputSchema.properties.paginationToken.type, 'string')
+  assert.equal(byName.cognito_list_user_pools.inputSchema.properties.maxResults.type, 'number')
+  assert.equal(byName.cognito_list_user_pools.inputSchema.properties.nextToken.type, 'string')
+  assert.deepEqual(byName.cognito_cognito_delete_group.inputSchema.required.sort(), ['groupName', 'userPoolId'])
+  assert.deepEqual(Object.keys(byName.sesv2_list_dedicated_ip_pools.inputSchema.properties), [])
+  assert.equal(byName.sesv2_list_email_identities.inputSchema.properties.pageSize.type, 'number')
+  assert.equal(byName.sesv2_list_email_identities.inputSchema.properties.nextToken.type, 'string')
+  assert.equal(byName.sesv2_list_email_templates.inputSchema.properties.pageSize.type, 'number')
+  assert.equal(byName.sesv2_list_email_templates.inputSchema.properties.nextToken.type, 'string')
+  assert.deepEqual(byName.kinesis_get_records.inputSchema.required, ['shardIterator'])
+  assert.deepEqual([...byName.kinesis_update_shard_count.inputSchema.required].sort(), [
+    'scalingType',
+    'streamName',
+    'targetShardCount',
+  ])
+  assert.equal(byName.kinesis_put_record.inputSchema.properties.data.type, 'string')
+  assert.equal(byName.kinesis_list_streams.inputSchema.properties.limit.type, 'number')
+  assert.equal(byName.kinesis_list_streams.inputSchema.properties.exclusiveStartStreamName.type, 'string')
+  assert.equal(byName.kinesis_list_shards.inputSchema.properties.maxResults.type, 'number')
+  assert.equal(byName.kinesis_list_shards.inputSchema.properties.nextToken.type, 'string')
+  assert.deepEqual([...byName.lambda_create_function.inputSchema.required].sort(), [
+    'code',
+    'functionName',
+    'handler',
+    'role',
+    'runtime',
+  ])
+  assert.equal(byName.lambda_invoke_function.inputSchema.properties.payload.type, 'string')
+  assert.equal(byName.lambda_list_functions.inputSchema.properties.marker.type, 'string')
+  assert.equal(byName.lambda_list_functions.inputSchema.properties.maxItems.type, 'number')
+  assert.equal(byName.lambda_list_event_source_mappings.inputSchema.properties.marker.type, 'string')
+  assert.equal(byName.lambda_list_event_source_mappings.inputSchema.properties.maxItems.type, 'number')
+  assert.deepEqual(byName.kms_decrypt.inputSchema.required, ['ciphertextBlob'])
+  assert.equal(byName.kms_encrypt.inputSchema.properties.plaintext.type, 'string')
+  assert.equal(byName.kms_list_keys.inputSchema.properties.limit.type, 'number')
+  assert.equal(byName.kms_list_keys.inputSchema.properties.marker.type, 'string')
+  assert.equal(byName.elasticache_describe_cache_clusters.inputSchema.properties.maxRecords.type, 'number')
+  assert.equal(byName.elasticache_describe_cache_clusters.inputSchema.properties.marker.type, 'string')
+  assert.deepEqual(byName.ecr_describe_repository.inputSchema.required, ['repositoryName'])
+  assert.equal(byName.ecr_describe_repositories.inputSchema.properties.nextToken.type, 'string')
+  assert.equal(byName.ecr_describe_repositories.inputSchema.properties.maxResults.type, 'number')
+  assert.equal(byName.ecr_update_tags.inputSchema.properties.tags.type, 'object')
+  assert.equal(byName.ecr_update_tags.inputSchema.properties.tags.additionalProperties.type, 'string')
+  assert.deepEqual(byName.opensearch_create_domain.inputSchema.required, ['domainName'])
 })
 
 test('representative reads work for all 9 covered services plus API Gateway V1 and V2', { timeout: 15000 }, async () => {
@@ -763,7 +989,7 @@ test('representative reads work for all 9 batch-2 services', { timeout: 15000 },
   }
 
   const eip = await main.call('vpc_vpc_describe_elastic_ips', {
-    allocationIds: ['eipalloc-test-mcp-b31'],
+    allocationIds: ['eipalloc-test-mcp-b32'],
     publicIps: ['192.0.2.1'],
     filters: [{ Name: 'domain', Values: ['vpc'] }],
   })
@@ -784,6 +1010,100 @@ test('representative reads work for all 9 batch-2 services', { timeout: 15000 },
     `legacy get_metric_data unexpected error: ${legacy.text}`,
   )
   assert.equal(legacy.structured, undefined)
+})
+
+test('representative reads and validation work for all 8 batch-3 services', { timeout: 15000 }, async () => {
+  for (const [name, args, pick] of BATCH3_READS) {
+    const res = await main.call(name, args)
+    assert.equal(res.isError, false, `${name} failed: ${res.text}`)
+    assert.ok(res.parsed && typeof res.parsed === 'object', `${name} not JSON: ${res.text}`)
+    assert.ok(Array.isArray(pick(res.parsed)), `${name} expected array in response: ${res.text}`)
+    assert.deepEqual(res.structured, res.parsed, `${name} structuredContent != text JSON`)
+  }
+
+  const requiredShardIterator = await main.call('kinesis_get_records', {})
+  assert.equal(requiredShardIterator.isError, true)
+  assert.equal(
+    requiredShardIterator.text,
+    'tool "kinesis_get_records": invalid arguments: shardIterator is required',
+  )
+
+  const missingScalingType = await main.call('kinesis_update_shard_count', { streamName: 'x', targetShardCount: 2 })
+  assert.equal(missingScalingType.isError, true)
+  assert.equal(
+    missingScalingType.text,
+    'tool "kinesis_update_shard_count": invalid arguments: scalingType is required',
+  )
+
+  const unknown = await main.call('kinesis_describe_stream', { streamName: 'x', bogus: 1 })
+  assert.equal(unknown.isError, true)
+  assert.equal(unknown.text, 'tool "kinesis_describe_stream": invalid arguments: json: unknown field "bogus"')
+  assert.equal(unknown.structured, undefined)
+
+  const negatives = [
+    ['kinesis_list_streams', { limit: -1 }, 'limit must be positive'],
+    ['lambda_list_functions', { maxItems: -1 }, 'maxItems must be positive'],
+    ['lambda_list_event_source_mappings', { maxItems: -1 }, 'maxItems must be positive'],
+    ['kms_list_keys', { limit: -1 }, 'limit must be positive'],
+    ['ecr_describe_repositories', { maxResults: -1 }, 'maxResults must be positive'],
+    ['cognito_cognito_list_users', { userPoolId: 'x', limit: -1 }, 'limit must be positive'],
+    ['cognito_list_user_pools', { maxResults: -1 }, 'maxResults must be positive'],
+    ['sesv2_list_email_identities', { pageSize: -1 }, 'pageSize must be positive'],
+    ['elasticache_describe_cache_clusters', { maxRecords: -1 }, 'maxRecords must be positive'],
+  ]
+  for (const [name, args, message] of negatives) {
+    const res = await main.call(name, args)
+    assert.equal(res.isError, true, `${name} accepted negative pagination`)
+    assert.equal(res.text, `tool "${name}": invalid arguments: ${message}`)
+    assert.equal(res.structured, undefined)
+  }
+
+  const upstreams = [
+    [
+      'kinesis_describe_stream',
+      { streamName: 'test-mcp-b32-missing' },
+      'tool "kinesis_describe_stream": ResourceNotFoundException: Stream test-mcp-b32-missing not found',
+    ],
+    ['kms_decrypt', { ciphertextBlob: Buffer.from('x').toString('base64') }, 'tool "kms_decrypt": InvalidCiphertextException'],
+    [
+      'lambda_invoke_function',
+      { functionName: 'test-mcp-b32-missing', payload: Buffer.from('{}').toString('base64') },
+      'tool "lambda_invoke_function": ResourceNotFoundException: Function not found: test-mcp-b32-missing',
+    ],
+    [
+      'cognito_admin_initiate_auth',
+      { userPoolId: 'us-east-1_x', clientId: 'cid', authFlow: 'ADMIN_NO_SRP_AUTH' },
+      'tool "cognito_admin_initiate_auth": ResourceNotFoundException: User pool us-east-1_x does not exist.',
+    ],
+  ]
+  for (const [name, args, expected] of upstreams) {
+    const res = await main.call(name, args)
+    assert.equal(res.isError, true, `${name} missing resource unexpectedly succeeded`)
+    assert.equal(res.text, expected)
+    assert.equal(res.structured, undefined)
+  }
+
+  const pools = await main.call('sesv2_list_dedicated_ip_pools', {})
+  assert.equal(pools.isError, false, pools.text)
+  assert.deepEqual(pools.parsed, { pools: [] })
+
+  for (const [name, args] of [
+    ['sesv2_get_dedicated_ip_pool', { poolName: 'b32-pool' }],
+    ['sesv2_get_dedicated_ip_pool_warmup_attributes', { poolName: 'b32-pool' }],
+    ['sesv2_get_custom_verification_email_template', { templateName: 'b32-tpl' }],
+  ]) {
+    const res = await main.call(name, args)
+    assert.equal(res.isError, false, `${name} stub returned error: ${res.text}`)
+    assert.match(res.parsed?.message || '', /not yet implemented/, `${name} unexpected stub body: ${res.text}`)
+  }
+  for (const [name, pick] of [
+    ['sesv2_list_custom_verification_email_templates', (p) => p.CustomVerificationEmailTemplates],
+    ['sesv2_list_suppressed_destinations', (p) => p.SuppressedDestinationSummaries],
+  ]) {
+    const res = await main.call(name, {})
+    assert.equal(res.isError, false, `${name} failed: ${res.text}`)
+    assert.ok(Array.isArray(pick(res.parsed)), `${name} not array: ${res.text}`)
+  }
 })
 
 test('SNS topic lifecycle through MCP tools', { timeout: 15000 }, async () => {
@@ -1217,7 +1537,7 @@ test('RDS DB instance lifecycle through MCP tools', { timeout: 20000 }, async ()
 test('SQS queue/message lifecycle through MCP tools', { timeout: 15000 }, async () => {
   const ts = Date.now()
   const queueName = `${PREFIX}${ts}-sqs`
-  const body = `b31-body-${ts}`
+  const body = `b32-body-${ts}`
   const bodyMd5 = createHash('md5').update(body).digest('hex')
   let queueUrl = null
   try {
@@ -1310,7 +1630,7 @@ test('Secrets Manager secret lifecycle through MCP tools', { timeout: 15000 }, a
     assert.equal(get2.isError, false, get2.text)
     assert.equal(get2.parsed.SecretString, nextValue)
 
-    const update = await main.call('secretsmanager_update_secret', { secretId: name, description: 'b31-desc' })
+    const update = await main.call('secretsmanager_update_secret', { secretId: name, description: 'b32-desc' })
     assert.equal(update.isError, false, update.text)
     assert.equal(update.parsed.Name, name)
 
@@ -1346,7 +1666,7 @@ test('CloudWatch Logs group/stream/events lifecycle through MCP tools', { timeou
   const logGroupName = `/aws/${PREFIX}${ts}-lg`
   const logStreamName = `stream-${ts}`
   const filterName = `filter-${ts}`
-  const message = `b31-log-${ts}`
+  const message = `b32-log-${ts}`
   let created = false
   try {
     const create = await main.call('cloudwatchlogs_create_log_group', { logGroupName })
@@ -1506,7 +1826,7 @@ test('EC2 key pair and security group lifecycle through MCP tools', { timeout: 1
     assert.equal(keys.parsed.KeyPairs.length, 1)
     assert.equal(keys.parsed.KeyPairs[0].KeyName, keyName)
 
-    const sg = await main.call('ec2_create_security_group', { groupName, description: 'b31 test sg' })
+    const sg = await main.call('ec2_create_security_group', { groupName, description: 'b32 test sg' })
     assert.equal(sg.isError, false, sg.text)
     assert.match(sg.parsed.GroupId, /^sg-[0-9a-f]+$/)
     groupId = sg.parsed.GroupId
@@ -1538,7 +1858,7 @@ test('EC2 key pair and security group lifecycle through MCP tools', { timeout: 1
 
 test('CloudWatch metrics/alarm lifecycle through MCP tools', { timeout: 15000 }, async () => {
   const ts = Date.now()
-  const namespace = `b31-${ts}`
+  const namespace = `b32-${ts}`
   const alarmName = `${PREFIX}${ts}-alarm`
   let alarmCreated = false
   try {
@@ -1574,7 +1894,7 @@ test('CloudWatch metrics/alarm lifecycle through MCP tools', { timeout: 15000 },
     const setState = await main.call('cloudwatch_set_alarm_state', {
       alarmName,
       stateValue: 'ALARM',
-      stateReason: 'b31 manual',
+      stateReason: 'b32 manual',
     })
     assert.equal(setState.isError, false, setState.text)
 
@@ -1594,7 +1914,7 @@ test('Step Functions state machine lifecycle through MCP tools', { timeout: 1500
   const ts = Date.now()
   const name = `${PREFIX}${ts}-sm`
   const definition = JSON.stringify({ StartAt: 'Pass', States: { Pass: { Type: 'Pass', End: true } } })
-  const roleArn = 'arn:aws:iam::000000000000:role/b31'
+  const roleArn = 'arn:aws:iam::000000000000:role/b32'
   let arn = null
   try {
     const create = await main.call('stepfunctions_create_state_machine', { name, definition, roleArn })
@@ -1681,6 +2001,654 @@ test('CloudFront origin access control lifecycle through MCP tools', { timeout: 
   }
 })
 
+test('Cognito user pool lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const poolName = `${PREFIX}${ts}-pool`
+  let poolId = null
+  let clientId = null
+  try {
+    const create = await main.call('cognito_create_user_pool', { poolName })
+    assert.equal(create.isError, false, create.text)
+    assert.equal(create.parsed.UserPool.Name, poolName)
+    poolId = create.parsed.UserPool.Id
+    assert.ok(poolId.startsWith('us-east-1_'), `unexpected pool Id: ${poolId}`)
+
+    const pools = await collectAll(
+      main,
+      'cognito_list_user_pools',
+      { maxResults: 10 },
+      (p) => p.UserPools || [],
+      (p) => p.NextToken,
+      'nextToken',
+    )
+    assert.ok(pools.some((p) => p.Name === poolName), 'created pool missing from list')
+
+    const describe = await main.call('cognito_describe_user_pool', { userPoolId: poolId })
+    assert.equal(describe.isError, false, describe.text)
+    assert.equal(describe.parsed.UserPool.Name, poolName)
+
+    const createClient = await main.call('cognito_create_user_pool_client', {
+      userPoolId: poolId,
+      clientName: `${PREFIX}${ts}-client`,
+    })
+    assert.equal(createClient.isError, false, createClient.text)
+    clientId = createClient.parsed.UserPoolClient.ClientId
+    assert.equal(createClient.parsed.UserPoolClient.ClientName, `${PREFIX}${ts}-client`)
+
+    const clients = await main.call('cognito_list_user_pool_clients', { userPoolId: poolId, maxResults: 10 })
+    assert.equal(clients.isError, false, clients.text)
+    assert.ok(clients.parsed.UserPoolClients.some((c) => c.ClientId === clientId))
+
+    const clientDescribe = await main.call('cognito_describe_user_pool_client', { userPoolId: poolId, clientId })
+    assert.equal(clientDescribe.isError, false, clientDescribe.text)
+    assert.equal(clientDescribe.parsed.UserPoolClient.ClientName, `${PREFIX}${ts}-client`)
+
+    const username = `${PREFIX}${ts}-user`
+    const createUser = await main.call('cognito_admin_create_user', {
+      userPoolId: poolId,
+      username,
+      temporaryPassword: 'Temp12345!',
+      messageAction: 'SUPPRESS',
+    })
+    assert.equal(createUser.isError, false, createUser.text)
+    assert.equal(createUser.parsed.User.Username, username)
+
+    const getUser = await main.call('cognito_admin_get_user', { userPoolId: poolId, username })
+    assert.equal(getUser.isError, false, getUser.text)
+    assert.equal(getUser.parsed.Username, username)
+
+    const listedUsers = await main.call('cognito_cognito_list_users', { userPoolId: poolId, limit: 10 })
+    assert.equal(listedUsers.isError, false, listedUsers.text)
+    assert.ok(listedUsers.parsed.Users.some((u) => u.Username === username), 'user missing from list')
+
+    const userGroupsBefore = await main.call('cognito_admin_list_groups_for_user', { userPoolId: poolId, username })
+    assert.equal(userGroupsBefore.isError, false, userGroupsBefore.text)
+    assert.deepEqual(userGroupsBefore.parsed.Groups, [])
+
+    const groupName = `${PREFIX}${ts}-grp`
+    const createGroup = await main.call('cognito_cognito_create_group', { userPoolId: poolId, groupName })
+    assert.equal(createGroup.isError, false, createGroup.text)
+    assert.equal(createGroup.parsed.Group.GroupName, groupName)
+
+    const groups = await main.call('cognito_cognito_list_groups', { userPoolId: poolId, limit: 10 })
+    assert.equal(groups.isError, false, groups.text)
+    assert.ok(groups.parsed.Groups.some((g) => g.GroupName === groupName))
+
+    const getGroup = await main.call('cognito_cognito_get_group', { userPoolId: poolId, groupName })
+    assert.equal(getGroup.isError, false, getGroup.text)
+    assert.equal(getGroup.parsed.Group.GroupName, groupName)
+
+    const updatedGroup = await main.call('cognito_update_group', {
+      userPoolId: poolId,
+      groupName,
+      description: 'b32',
+    })
+    assert.equal(updatedGroup.isError, false, updatedGroup.text)
+    assert.equal(updatedGroup.parsed.Group.Description, 'b32')
+
+    const addUser = await main.call('cognito_admin_add_user_to_group', { userPoolId: poolId, username, groupName })
+    assert.equal(addUser.isError, false, addUser.text)
+
+    const inGroup = await main.call('cognito_cognito_list_users_in_group', { userPoolId: poolId, groupName })
+    assert.equal(inGroup.isError, false, inGroup.text)
+    assert.ok(inGroup.parsed.Users.some((u) => u.Username === username), 'user missing from group')
+
+    const removeUser = await main.call('cognito_admin_remove_user_from_group', {
+      userPoolId: poolId,
+      username,
+      groupName,
+    })
+    assert.equal(removeUser.isError, false, removeUser.text)
+
+    const deleteGroup = await main.call('cognito_cognito_delete_group', { userPoolId: poolId, groupName })
+    assert.equal(deleteGroup.isError, false, deleteGroup.text)
+
+    const groupsAfter = await main.call('cognito_cognito_list_groups', { userPoolId: poolId, limit: 10 })
+    assert.equal(groupsAfter.isError, false, groupsAfter.text)
+    assert.equal(groupsAfter.parsed.Groups.some((g) => g.GroupName === groupName), false)
+
+    const rsId = `${PREFIX}${ts}-rs`
+    const createRs = await main.call('cognito_create_resource_server', {
+      userPoolId: poolId,
+      identifier: rsId,
+      name: 'b32',
+    })
+    assert.equal(createRs.isError, false, createRs.text)
+    assert.equal(createRs.parsed.ResourceServer.Identifier, rsId)
+
+    const listRs = await main.call('cognito_list_resource_servers', { userPoolId: poolId })
+    assert.equal(listRs.isError, false, listRs.text)
+    assert.ok(listRs.parsed.ResourceServers.some((r) => r.Identifier === rsId))
+
+    const describeRs = await main.call('cognito_describe_resource_server', { userPoolId: poolId, identifier: rsId })
+    assert.equal(describeRs.isError, false, describeRs.text)
+    assert.equal(describeRs.parsed.ResourceServer.Identifier, rsId)
+
+    const deleteRs = await main.call('cognito_delete_resource_server', { userPoolId: poolId, identifier: rsId })
+    assert.equal(deleteRs.isError, false, deleteRs.text)
+
+    const deleteUser = await main.call('cognito_admin_delete_user', { userPoolId: poolId, username })
+    assert.equal(deleteUser.isError, false, deleteUser.text)
+
+    const deleteClient = await main.call('cognito_delete_user_pool_client', { userPoolId: poolId, clientId })
+    assert.equal(deleteClient.isError, false, deleteClient.text)
+    clientId = null
+
+    const deletePool = await main.call('cognito_delete_user_pool', { userPoolId: poolId })
+    assert.equal(deletePool.isError, false, deletePool.text)
+    poolId = null
+
+    const poolsAfter = await collectAll(
+      main,
+      'cognito_list_user_pools',
+      { maxResults: 10 },
+      (p) => p.UserPools || [],
+      (p) => p.NextToken,
+      'nextToken',
+    )
+    assert.equal(poolsAfter.some((p) => p.Name === poolName), false, 'user pool still listed after delete')
+  } finally {
+    if (clientId && poolId) {
+      await main.call('cognito_delete_user_pool_client', { userPoolId: poolId, clientId }).catch(() => {})
+    }
+    if (poolId) await main.call('cognito_delete_user_pool', { userPoolId: poolId }).catch(() => {})
+  }
+})
+
+test('SESv2 identity, template and stub lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const emailIdentity = `${PREFIX}${ts}@example.com`
+  const templateName = `${PREFIX}${ts}-tpl`
+  let identityCreated = false
+  let templateCreated = false
+  try {
+    const createIdentity = await main.call('sesv2_create_email_identity', { emailIdentity })
+    assert.equal(createIdentity.isError, false, createIdentity.text)
+    identityCreated = true
+
+    const identities = await collectAll(
+      main,
+      'sesv2_list_email_identities',
+      { pageSize: 100 },
+      (p) => p.EmailIdentities || [],
+      (p) => p.NextToken,
+      'nextToken',
+    )
+    assert.ok(identities.some((i) => i.IdentityName === emailIdentity), 'identity missing from list')
+
+    const getIdentity = await main.call('sesv2_get_email_identity', { emailIdentity })
+    assert.equal(getIdentity.isError, false, getIdentity.text)
+    assert.equal(typeof getIdentity.parsed.VerificationStatus, 'string')
+
+    const deleteIdentity = await main.call('sesv2_delete_email_identity', { emailIdentity })
+    assert.equal(deleteIdentity.isError, false, deleteIdentity.text)
+    identityCreated = false
+    const identitiesAfter = await main.call('sesv2_list_email_identities', { pageSize: 100 })
+    assert.equal(identitiesAfter.isError, false, identitiesAfter.text)
+    assert.equal(identitiesAfter.parsed.EmailIdentities.some((i) => i.IdentityName === emailIdentity), false)
+
+    const createTemplate = await main.call('sesv2_create_email_template', {
+      templateName,
+      templateContent: { Subject: 'b32', Html: '<p>b32</p>' },
+    })
+    assert.equal(createTemplate.isError, false, createTemplate.text)
+    templateCreated = true
+
+    const templates = await main.call('sesv2_list_email_templates', { pageSize: 100 })
+    assert.equal(templates.isError, false, templates.text)
+    assert.ok(templates.parsed.TemplatesMetadata.some((t) => t.TemplateName === templateName))
+
+    const getTemplate = await main.call('sesv2_get_email_template', { templateName })
+    assert.equal(getTemplate.isError, false, getTemplate.text)
+    assert.equal(getTemplate.parsed.TemplateName, templateName)
+    assert.equal(getTemplate.parsed.TemplateContent.Subject, 'b32')
+
+    const updateTemplate = await main.call('sesv2_update_email_template', {
+      templateName,
+      templateContent: { Subject: 'b32b', Html: '<p>b32b</p>' },
+    })
+    assert.equal(updateTemplate.isError, false, updateTemplate.text)
+
+    const getUpdated = await main.call('sesv2_get_email_template', { templateName })
+    assert.equal(getUpdated.isError, false, getUpdated.text)
+    assert.equal(getUpdated.parsed.TemplateContent.Subject, 'b32b')
+    assert.equal(getUpdated.parsed.TemplateContent.Html, '<p>b32b</p>')
+
+    const deleteTemplate = await main.call('sesv2_delete_email_template', { templateName })
+    assert.equal(deleteTemplate.isError, false, deleteTemplate.text)
+    templateCreated = false
+    const templatesAfter = await main.call('sesv2_list_email_templates', { pageSize: 100 })
+    assert.equal(templatesAfter.isError, false, templatesAfter.text)
+    assert.equal(templatesAfter.parsed.TemplatesMetadata.some((t) => t.TemplateName === templateName), false)
+
+    const send = await main.call('sesv2_send_email', {
+      destination: { ToAddresses: ['qa@example.com'] },
+      content: { Simple: { Subject: { Data: 'b32' }, Body: { Text: { Data: 'hi' } } } },
+      fromEmailAddress: 'qa@example.com',
+    })
+    assert.equal(send.isError, true, 'sesv2_send_email for unverified sender unexpectedly succeeded')
+    assert.ok(send.text.startsWith('tool "sesv2_send_email":'), `unexpected send error: ${send.text}`)
+  } finally {
+    if (templateCreated) await main.call('sesv2_delete_email_template', { templateName }).catch(() => {})
+    if (identityCreated) await main.call('sesv2_delete_email_identity', { emailIdentity }).catch(() => {})
+  }
+})
+
+test('Kinesis stream lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const streamName = `${PREFIX}${ts}-stream`
+  const bodies = [`b32-data-${ts}`, `b32-a-${ts}`, `b32-b-${ts}`]
+  let created = false
+  try {
+    const create = await main.call('kinesis_create_stream', { streamName, shardCount: 1 })
+    assert.equal(create.isError, false, create.text)
+    created = true
+
+    const describe = await main.call('kinesis_describe_stream', { streamName })
+    assert.equal(describe.isError, false, describe.text)
+    assert.equal(describe.parsed.StreamDescription.StreamStatus, 'ACTIVE')
+    assert.equal(describe.parsed.StreamDescription.Shards.length, 1)
+    const shardId = describe.parsed.StreamDescription.Shards[0].ShardId
+    assert.match(shardId, /^shardId-/)
+
+    const summary = await main.call('kinesis_describe_stream_summary', { streamName })
+    assert.equal(summary.isError, false, summary.text)
+    assert.equal(summary.parsed.StreamDescriptionSummary.StreamStatus, 'ACTIVE')
+
+    const list = await main.call('kinesis_list_streams', { limit: 100 })
+    assert.equal(list.isError, false, list.text)
+    assert.ok(list.parsed.StreamNames.includes(streamName))
+
+    const put = await main.call('kinesis_put_record', {
+      streamName,
+      data: Buffer.from(bodies[0]).toString('base64'),
+      partitionKey: 'pk1',
+    })
+    assert.equal(put.isError, false, put.text)
+    assert.match(put.parsed.ShardId, /^shardId-/)
+    assert.equal(typeof put.parsed.SequenceNumber, 'string')
+    assert.ok(put.parsed.SequenceNumber.length > 0)
+
+    const putMany = await main.call('kinesis_put_records', {
+      streamName,
+      records: [
+        { Data: Buffer.from(bodies[1]).toString('base64'), PartitionKey: 'pk1' },
+        { Data: Buffer.from(bodies[2]).toString('base64'), PartitionKey: 'pk1' },
+      ],
+    })
+    assert.equal(putMany.isError, false, putMany.text)
+    assert.equal(putMany.parsed.FailedRecordCount, 0)
+    assert.equal(putMany.parsed.Records.length, 2)
+
+    const iterator = await main.call('kinesis_get_shard_iterator', {
+      streamName,
+      shardId,
+      shardIteratorType: 'TRIM_HORIZON',
+    })
+    assert.equal(iterator.isError, false, iterator.text)
+    assert.equal(typeof iterator.parsed.ShardIterator, 'string')
+
+    const records = await main.call('kinesis_get_records', {
+      shardIterator: iterator.parsed.ShardIterator,
+      limit: 10,
+    })
+    assert.equal(records.isError, false, records.text)
+    const decoded = records.parsed.Records.map((r) => Buffer.from(r.Data, 'base64').toString())
+    assert.deepEqual([...decoded].sort(), [...bodies].sort())
+
+    const shards = await main.call('kinesis_list_shards', { streamName, maxResults: 10 })
+    assert.equal(shards.isError, false, shards.text)
+    assert.ok(Array.isArray(shards.parsed.Shards) && shards.parsed.Shards.length === 1)
+
+    const update = await main.call('kinesis_update_shard_count', {
+      streamName,
+      targetShardCount: 2,
+      scalingType: 'UNIFORM_SCALING',
+    })
+    assert.equal(update.isError, false, update.text)
+    assert.equal(update.parsed.TargetShardCount, 2)
+
+    const enable = await main.call('kinesis_enable_enhanced_monitoring', {
+      streamName,
+      shardLevelMetrics: ['IncomingBytes'],
+    })
+    assert.equal(enable.isError, false, enable.text)
+    assert.deepEqual(enable.parsed.DesiredShardLevelMetrics, ['IncomingBytes'])
+
+    const disable = await main.call('kinesis_disable_enhanced_monitoring', {
+      streamName,
+      shardLevelMetrics: ['IncomingBytes'],
+    })
+    assert.equal(disable.isError, false, disable.text)
+    assert.deepEqual(disable.parsed.DesiredShardLevelMetrics, [])
+
+    const del = await main.call('kinesis_delete_stream', { streamName })
+    assert.equal(del.isError, false, del.text)
+    created = false
+
+    const after = await main.call('kinesis_describe_stream', { streamName })
+    assert.equal(after.isError, true, 'deleted stream still describable')
+    const listAfter = await main.call('kinesis_list_streams', { limit: 100 })
+    assert.equal(listAfter.isError, false, listAfter.text)
+    assert.equal(listAfter.parsed.StreamNames.includes(streamName), false, 'stream still listed')
+  } finally {
+    if (created) await main.call('kinesis_delete_stream', { streamName }).catch(() => {})
+  }
+})
+
+test('Lambda function lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const functionName = `${PREFIX}${ts}-fn`
+  const zip = 'UEsDBBQAAAAAAHSimV08wrNvLQAAAC0AAAAIAAAAaW5kZXguanNleHBvcnRzLmhhbmRsZXIgPSBhc3luYyAoKSA9PiAoeyBvazogdHJ1ZSB9KTtQSwECFAMUAAAAAAB0opldPMKzby0AAAAtAAAACAAAAAAAAAAAAAAAgAEAAAAAaW5kZXguanNQSwUGAAAAAAEAAQA2AAAAUwAAAAAA'
+  let created = false
+  try {
+    const create = await main.call('lambda_create_function', {
+      functionName,
+      runtime: 'nodejs20.x',
+      role: 'arn:aws:iam::000000000000:role/b32',
+      handler: 'index.handler',
+      code: { ZipFile: zip },
+    })
+    assert.equal(create.isError, false, create.text)
+    created = true
+
+    const get = await main.call('lambda_get_function', { functionName })
+    assert.equal(get.isError, false, get.text)
+    assert.equal(get.parsed.Configuration.FunctionName, functionName)
+    assert.equal(get.parsed.Configuration.Runtime, 'nodejs20.x')
+
+    const config = await main.call('lambda_get_function_configuration', { functionName })
+    assert.equal(config.isError, false, config.text)
+    assert.equal(config.parsed.FunctionName, functionName)
+    assert.equal(config.parsed.Runtime, 'nodejs20.x')
+
+    const list = await main.call('lambda_list_functions', { maxItems: 10 })
+    assert.equal(list.isError, false, list.text)
+    assert.ok(list.parsed.Functions.some((f) => f.FunctionName === functionName))
+
+    const update = await main.call('lambda_update_function_configuration', { functionName, timeout: 5 })
+    assert.equal(update.isError, false, update.text)
+    assert.equal(update.parsed.Timeout, 5)
+
+    const invoke = await main.call('lambda_invoke_function', {
+      functionName,
+      payload: Buffer.from('{}').toString('base64'),
+    })
+    assert.equal(invoke.isError, false, invoke.text)
+    assert.equal(invoke.parsed.StatusCode, 200)
+    assert.equal(Buffer.from(invoke.parsed.Payload, 'base64').toString(), '{"ok":true}')
+
+    const sources = await main.call('lambda_list_event_source_mappings', { maxItems: 10 })
+    assert.equal(sources.isError, false, sources.text)
+    assert.ok(Array.isArray(sources.parsed.EventSourceMappings))
+
+    const del = await main.call('lambda_delete_function', { functionName })
+    assert.equal(del.isError, false, del.text)
+    created = false
+
+    const gone = await main.call('lambda_get_function', { functionName })
+    assert.equal(gone.isError, true, 'deleted function still readable')
+  } finally {
+    if (created) await main.call('lambda_delete_function', { functionName }).catch(() => {})
+    await main
+      .call('cloudwatchlogs_delete_log_group', { logGroupName: `/aws/lambda/${functionName}` })
+      .catch(() => {})
+  }
+})
+
+test('KMS key encrypt/decrypt lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  let keyId = null
+  try {
+    const create = await main.call('kms_create_key', { description: `${PREFIX}${ts}-key` })
+    assert.equal(create.isError, false, create.text)
+    keyId = create.parsed.KeyMetadata.KeyId
+    assert.equal(typeof keyId, 'string')
+
+    const describe = await main.call('kms_describe_key', { keyId })
+    assert.equal(describe.isError, false, describe.text)
+    assert.equal(describe.parsed.KeyMetadata.Enabled, true)
+
+    const keys = await collectAll(
+      main,
+      'kms_list_keys',
+      { limit: 20 },
+      (p) => p.Keys || [],
+      (p) => p.NextMarker,
+      'marker',
+    )
+    assert.ok(keys.some((k) => k.KeyId === keyId), 'created key missing from list')
+
+    const plaintext = Buffer.from(`b32-secret-${ts}`).toString('base64')
+    const encrypt = await main.call('kms_encrypt', { keyId, plaintext })
+    assert.equal(encrypt.isError, false, encrypt.text)
+    assert.equal(typeof encrypt.parsed.CiphertextBlob, 'string')
+
+    const decrypt = await main.call('kms_decrypt', { ciphertextBlob: encrypt.parsed.CiphertextBlob })
+    assert.equal(decrypt.isError, false, decrypt.text)
+    assert.equal(decrypt.parsed.Plaintext, plaintext)
+
+    const dataKey = await main.call('kms_generate_data_key', { keyId, keySpec: 'AES_256' })
+    assert.equal(dataKey.isError, false, dataKey.text)
+    assert.equal(Buffer.from(dataKey.parsed.Plaintext, 'base64').length, 32)
+    assert.equal(typeof dataKey.parsed.CiphertextBlob, 'string')
+
+    const random = await main.call('kms_generate_random', { numberOfBytes: 16 })
+    assert.equal(random.isError, false, random.text)
+    assert.equal(Buffer.from(random.parsed.Plaintext, 'base64').length, 16)
+
+    const disable = await main.call('kms_disable_key', { keyId })
+    assert.equal(disable.isError, false, disable.text)
+    const enable = await main.call('kms_enable_key', { keyId })
+    assert.equal(enable.isError, false, enable.text)
+
+    const policy = await main.call('kms_get_key_policy', { keyId })
+    assert.equal(policy.isError, false, policy.text)
+    assert.ok(typeof policy.parsed.Policy === 'string' && policy.parsed.Policy.includes('kms:*'))
+
+    const schedule = await main.call('kms_schedule_key_deletion', { keyId, pendingWindowInDays: 7 })
+    assert.equal(schedule.isError, false, schedule.text)
+    assert.equal(schedule.parsed.KeyState, 'PendingDeletion')
+    assert.ok(schedule.parsed.KeyId.includes(keyId))
+
+    const pending = await main.call('kms_describe_key', { keyId })
+    assert.equal(pending.isError, false, pending.text)
+    assert.equal(pending.parsed.KeyMetadata.KeyState, 'PendingDeletion')
+    // Scheduled deletion is terminal in KMS (no cancel tool); key is excluded from leftover scan by design.
+    keyId = null
+  } finally {
+    if (keyId) await main.call('kms_schedule_key_deletion', { keyId, pendingWindowInDays: 7 }).catch(() => {})
+  }
+})
+
+test('ElastiCache cluster lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const cacheClusterId = `${PREFIX}${ts}-cc`
+  let created = false
+  try {
+    const create = await main.call('elasticache_create_cache_cluster', {
+      cacheClusterId,
+      numCacheNodes: 1,
+      cacheNodeType: 'cache.t3.micro',
+      engine: 'redis',
+    })
+    assert.equal(create.isError, false, create.text)
+    assert.equal(create.parsed.CacheCluster.CacheClusterId, cacheClusterId)
+    assert.equal(create.parsed.CacheCluster.CacheNodeType, 'cache.t3.micro')
+    created = true
+
+    const describe = await main.call('elasticache_describe_cache_clusters', {
+      cacheClusterId,
+      maxRecords: 20,
+    })
+    assert.equal(describe.isError, false, describe.text)
+    const cluster = describe.parsed.CacheClusters.find((c) => c.CacheClusterId === cacheClusterId)
+    assert.ok(cluster, `cluster missing from describe: ${describe.text}`)
+    assert.equal(cluster.CacheClusterStatus, 'available')
+    assert.equal(cluster.Engine, 'redis')
+
+    const deleteCluster = await main.call('elasticache_delete_cache_cluster', { cacheClusterId })
+    assert.equal(deleteCluster.isError, false, deleteCluster.text)
+    assert.equal(deleteCluster.parsed.CacheCluster.CacheClusterId, cacheClusterId)
+    created = false
+
+    const after = await waitFor(
+      async () => {
+        const r = await main.call('elasticache_describe_cache_clusters', { maxRecords: 20 })
+        assert.equal(r.isError, false, r.text)
+        return r.parsed.CacheClusters
+      },
+      (clusters) => !clusters.some((c) => c.CacheClusterId === cacheClusterId),
+      3000,
+    )
+    assert.equal(after.some((c) => c.CacheClusterId === cacheClusterId), false, 'cluster still listed')
+
+    const paramGroups = await main.call('elasticache_describe_cache_parameter_groups', { maxRecords: 20 })
+    assert.equal(paramGroups.isError, false, paramGroups.text)
+    assert.ok(Array.isArray(paramGroups.parsed.CacheParameterGroups))
+
+    const subnetGroups = await main.call('elasticache_describe_cache_subnet_groups', { maxRecords: 20 })
+    assert.equal(subnetGroups.isError, false, subnetGroups.text)
+    assert.ok(Array.isArray(subnetGroups.parsed.CacheSubnetGroups))
+
+    const snapshots = await main.call('elasticache_describe_snapshots', { maxRecords: 20 })
+    assert.equal(snapshots.isError, false, snapshots.text)
+    assert.ok(Array.isArray(snapshots.parsed.Snapshots))
+
+    const updateActions = await main.call('elasticache_describe_update_actions', { maxRecords: 20 })
+    if (updateActions.isError) {
+      assert.ok(
+        updateActions.text.startsWith('tool "elasticache_describe_update_actions":') &&
+          updateActions.text.includes('UnsupportedOperation'),
+        `unexpected describe_update_actions error: ${updateActions.text}`,
+      )
+    } else {
+      assert.ok(Array.isArray(updateActions.parsed.UpdateActions))
+    }
+  } finally {
+    if (created) await main.call('elasticache_delete_cache_cluster', { cacheClusterId }).catch(() => {})
+    await main
+      .call('cloudwatchlogs_delete_log_group', { logGroupName: `/aws/elasticache/cluster/${cacheClusterId}/engine-log` })
+      .catch(() => {})
+  }
+})
+
+test('ECR repository, tags and auth token lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const repositoryName = `${PREFIX}${ts}-repo`
+  let created = false
+  try {
+    const create = await main.call('ecr_create_repository', { repositoryName })
+    assert.equal(create.isError, false, create.text)
+    assert.equal(create.parsed.Repository.RepositoryName, repositoryName)
+    created = true
+
+    const list = await main.call('ecr_describe_repositories', { maxResults: 100 })
+    assert.equal(list.isError, false, list.text)
+    assert.ok(list.parsed.Repositories.some((r) => r.RepositoryName === repositoryName))
+
+    const describe = await main.call('ecr_describe_repository', { repositoryName })
+    assert.equal(describe.isError, false, describe.text)
+    assert.equal(describe.parsed.Repositories.length, 1)
+    assert.equal(describe.parsed.Repositories[0].RepositoryName, repositoryName)
+
+    const images = await main.call('ecr_list_images', { repositoryName })
+    assert.equal(images.isError, false, images.text)
+    assert.deepEqual(images.parsed.ImageIds, [])
+
+    const imageDetails = await main.call('ecr_describe_images', { repositoryName })
+    assert.equal(imageDetails.isError, false, imageDetails.text)
+    assert.deepEqual(imageDetails.parsed.ImageDetails, [])
+
+    const tagsBefore = await main.call('ecr_list_tags_for_resource', { repositoryName })
+    assert.equal(tagsBefore.isError, false, tagsBefore.text)
+    assert.deepEqual(tagsBefore.parsed.Tags, [])
+
+    const updateTags = await main.call('ecr_update_tags', { repositoryName, tags: { k: 'v' } })
+    assert.equal(updateTags.isError, false, updateTags.text)
+
+    const tagsAfter = await main.call('ecr_list_tags_for_resource', { repositoryName })
+    assert.equal(tagsAfter.isError, false, tagsAfter.text)
+    assert.deepEqual(tagsAfter.parsed.Tags, [{ Key: 'k', Value: 'v' }])
+
+    const token = await main.call('ecr_get_authorization_token', {})
+    assert.equal(token.isError, false, token.text)
+    assert.equal(token.parsed.AuthorizationData.length, 1)
+    assert.equal(typeof token.parsed.AuthorizationData[0].AuthorizationToken, 'string')
+
+    const del = await main.call('ecr_delete_repository', { repositoryName, force: true })
+    assert.equal(del.isError, false, del.text)
+    assert.equal(del.parsed.Repository.RepositoryName, repositoryName)
+    created = false
+
+    const gone = await main.call('ecr_describe_repository', { repositoryName })
+    assert.equal(gone.isError, true, 'deleted repository still describable')
+    assert.ok(gone.text.includes('RepositoryNotFoundException'), `unexpected error: ${gone.text}`)
+  } finally {
+    if (created) await main.call('ecr_delete_repository', { repositoryName, force: true }).catch(() => {})
+  }
+})
+
+test('OpenSearch domain lifecycle through MCP tools', { timeout: 15000 }, async () => {
+  const ts = Date.now()
+  const domainName = `${PREFIX}${String(ts).slice(-8)}-os`
+  assert.ok(domainName.length <= 28, `domain name too long: ${domainName}`)
+  let created = false
+  try {
+    const create = await main.call('opensearch_create_domain', {
+      domainName,
+      engineVersion: 'OpenSearch_2.11',
+    })
+    assert.equal(create.isError, false, create.text)
+    const arn = create.parsed.DomainStatus.ARN
+    assert.match(arn, new RegExp(`:domain/${domainName}$`))
+    created = true
+
+    const list = await main.call('opensearch_list_domain_names', {})
+    assert.equal(list.isError, false, list.text)
+    assert.ok(list.parsed.DomainNames.some((d) => d.DomainName === domainName))
+
+    const describe = await main.call('opensearch_describe_domain', { domainName })
+    assert.equal(describe.isError, false, describe.text)
+    assert.equal(describe.parsed.DomainStatus.ARN, arn)
+
+    const config = await main.call('opensearch_describe_domain_config', { domainName })
+    assert.equal(config.isError, false, config.text)
+    assert.equal(typeof config.parsed.DomainConfig, 'object')
+
+    const versions = await main.call('opensearch_get_compatible_versions', {})
+    assert.equal(versions.isError, false, versions.text)
+    assert.ok(Array.isArray(versions.parsed.CompatibleVersions))
+
+    const addTags = await main.call('opensearch_add_tags', { arn, tagList: [{ Key: 'k', Value: 'v' }] })
+    assert.equal(addTags.isError, false, addTags.text)
+
+    const tags = await main.call('opensearch_list_tags', { arn })
+    assert.equal(tags.isError, false, tags.text)
+    assert.deepEqual(tags.parsed.TagList, [{ Key: 'k', Value: 'v' }])
+
+    const removeTags = await main.call('opensearch_remove_tags', { arn, tagKeys: ['k'] })
+    assert.equal(removeTags.isError, false, removeTags.text)
+
+    const del = await main.call('opensearch_delete_domain', { domainName })
+    assert.equal(del.isError, false, del.text)
+    created = false
+
+    const listAfter = await waitFor(
+      async () => {
+        const r = await main.call('opensearch_list_domain_names', {})
+        assert.equal(r.isError, false, r.text)
+        return r.parsed.DomainNames
+      },
+      (domains) => !domains.some((d) => d.DomainName === domainName),
+      3000,
+    )
+    assert.equal(listAfter.some((d) => d.DomainName === domainName), false, 'domain still listed')
+  } finally {
+    if (created) await main.call('opensearch_delete_domain', { domainName }).catch(() => {})
+  }
+})
+
 test('pagination arguments are accepted and invalid token returns MCP error', { timeout: 15000 }, async () => {
   const calls = [
     ['apigateway_get_apis', { maxResults: 10 }, (p) => p.Items],
@@ -1703,6 +2671,15 @@ test('pagination arguments are accepted and invalid token returns MCP error', { 
     ['cloudfront_list_distributions', { maxItems: 10 }, (p) => p.DistributionList?.Items],
     ['cloudwatch_describe_alarms', { maxRecords: 10 }, (p) => p.MetricAlarms],
     ['sqs_list_queues', { maxResults: 10 }, (p) => p.QueueUrls],
+    ['cognito_list_user_pools', { maxResults: 10 }, (p) => p.UserPools],
+    ['sesv2_list_email_identities', { pageSize: 10 }, (p) => p.EmailIdentities],
+    ['sesv2_list_email_templates', { pageSize: 10 }, (p) => p.TemplatesMetadata],
+    ['kinesis_list_streams', { limit: 10 }, (p) => p.StreamNames],
+    ['lambda_list_functions', { maxItems: 10 }, (p) => p.Functions],
+    ['lambda_list_event_source_mappings', { maxItems: 10 }, (p) => p.EventSourceMappings],
+    ['kms_list_keys', { limit: 10 }, (p) => p.Keys],
+    ['elasticache_describe_cache_clusters', { maxRecords: 20 }, (p) => p.CacheClusters],
+    ['ecr_describe_repositories', { maxResults: 10 }, (p) => p.Repositories],
   ]
   for (const [name, args, pick] of calls) {
     const res = await main.call(name, args)
@@ -1775,6 +2752,33 @@ test('READ_ONLY_MODE=true blocks all covered mutating services with exact error 
       'stepfunctions_create_state_machine',
       { name: `${roName}-sm`, definition: '{}', roleArn: 'arn:aws:iam::000000000000:role/x' },
     ],
+    ['cognito_create_user_pool', { poolName: `${roName}-pool` }],
+    ['cognito_initiate_auth', { clientId: 'cid', authFlow: 'USER_SRP_AUTH' }],
+    ['cognito_admin_initiate_auth', { userPoolId: 'us-east-1_x', clientId: 'cid', authFlow: 'ADMIN_NO_SRP_AUTH' }],
+    ['cognito_respond_to_auth_challenge', { clientId: 'cid', challengeName: 'NEW_PASSWORD_REQUIRED' }],
+    ['sesv2_create_email_identity', { emailIdentity: `${roName}-ro@example.com` }],
+    ['sesv2_send_email', { destination: {}, content: {} }],
+    ['kinesis_create_stream', { streamName: `${roName}-kinesis`, shardCount: 1 }],
+    ['kinesis_delete_stream', { streamName: 'x' }],
+    [
+      'lambda_create_function',
+      {
+        functionName: `${roName}-fn`,
+        runtime: 'nodejs20.x',
+        role: 'arn:aws:iam::000000000000:role/x',
+        handler: 'index.handler',
+        code: {},
+      },
+    ],
+    ['lambda_delete_function', { functionName: 'x' }],
+    ['kms_create_key', {}],
+    ['kms_decrypt', { ciphertextBlob: Buffer.from('x').toString('base64') }],
+    ['elasticache_create_cache_cluster', { cacheClusterId: `${roName}-cc` }],
+    ['elasticache_delete_cache_cluster', { cacheClusterId: 'x' }],
+    ['ecr_create_repository', { repositoryName: `${roName}-repo` }],
+    ['ecr_delete_repository', { repositoryName: 'x' }],
+    ['opensearch_create_domain', { domainName: `${roName}-os` }],
+    ['opensearch_delete_domain', { domainName: 'x' }],
   ]
   for (const [name, args] of denials) {
     const res = await ro.call(name, args)
@@ -1808,12 +2812,23 @@ test('READ_ONLY_MODE=true blocks all covered mutating services with exact error 
     assert.equal(
       JSON.stringify(pick(res.parsed)).includes(PREFIX),
       false,
-      `${name} shows test-mcp-b31 resource after blocked writes: ${res.text}`,
+      `${name} shows test-mcp-b32 resource after blocked writes: ${res.text}`,
+    )
+  }
+
+  for (const [name, args, pick] of BATCH3_READS) {
+    const res = await ro.call(name, args)
+    assert.equal(res.isError, false, `${name} failed in read-only mode: ${res.text}`)
+    assert.ok(Array.isArray(pick(res.parsed)), `${name} bad read-only response: ${res.text}`)
+    assert.equal(
+      JSON.stringify(pick(res.parsed)).includes(PREFIX),
+      false,
+      `${name} shows test-mcp-b32 resource after blocked writes: ${res.text}`,
     )
   }
 })
 
-test('cleanup leaves no test-mcp-b31-* resources', { timeout: 15000 }, async () => {
+test('cleanup leaves no test-mcp-b32-* resources', { timeout: 15000 }, async () => {
   await purgeLeftovers(main)
   await assertNoLeftovers(main, 5000)
 })

@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0] - 2026-12-25
+
+### Added
+- **MCP server** (B-29) — opt-in Streamable HTTP server at `/mcp` (`MCP_ENABLED=false` by default, `MCP_HOST` single `host:port`, default `127.0.0.1:8082`), graceful shutdown, `READ_ONLY_MODE=true` guard for mutating tools, titles/descriptions/`readOnlyHint`/`destructiveHint` annotations, structured JSON results
+- **MCP S3 tools** (B-29) — 27 `s3_` tools
+- **MCP service batch 1** (B-30) — 125 tools across 9 services (`apigateway_`, `dynamodb_`, `dynamodbstreams_`, `msk_`, `cloudformation_`, `rds_`, `sns_`, `ssm_`, `ecs_`)
+- **MCP service batch 2** (B-31) — 135 tools across 9 services (`vpc_`, `iam_`, `ec2_`, `cloudfront_`, `sqs_`, `secretsmanager_`, `cloudwatchlogs_`, `cloudwatch_`, `stepfunctions_`); CI MCP smoke (`pnpm run test:mcp`) with `MCP_ENABLED=true`
+- **MCP service batch 3** (B-32) — 123 tools across 8 services (`cognito_` 34, `sesv2_` 17, `kinesis_` 15, `lambda_` 12, `kms_` 12, `elasticache_` 12, `ecr_` 11, `opensearch_` 10); total **410 tools across 27 service registrations**, documented in `docs/mcp.md` with quirks, pagination, and sample calls
+- **OpenAPI lazy spec chunks + service selector** (B-14) — in-app API docs load per-service spec chunks on demand with service filtering
+- **RapiDoc viewer** (B-28) — RapiDoc replaces Redoc in the in-app `/#/api-docs` view
+- **Docs, Docker examples, agent guidance** — MCP opt-in env (`MCP_ENABLED`, `MCP_HOST`) and port `8082:8082` in all `examples/docker-compose/*.yml` plus examples README and root README Docker note; `AGENTS.md` and `ADDING_SERVICES.md` require MCP tools, tests, registration, coverage guards, `docs/mcp.md` tool table, and QA smoke for every new service
+
+### Changed
+- **OpenAPI spec version** — bumped to `1.19.0` (bundle + generated `v1.go` regenerated)
+- **MCP server version** — `ServerVersion` set to `1.19.0`, aligned with OpenAPI `info.version` and release version
+- **docs/mcp.md** — full tool list updated to 410 tools (27 registrations), including 8 batch-3 service tool tables
+
+### Fixed
+- **CI / E2E MCP opt-in** — explicit `MCP_ENABLED=true` set for server startup and MCP smoke job
+- **Go coverage headroom** — targeted unit tests restored coverage from 79.73% to >= 91% after MCP expansion (CI threshold >= 90%)
+
 ## [1.18.0] - 2026-12-17
 
 ### Added

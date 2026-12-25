@@ -5,10 +5,14 @@ services:
     ports:
       - "3000:3000"
       - "8081:8081"
+      # MCP server (optional; set MCP_ENABLED=true)
+      - "8082:8082"
     environment:
       AWS_ENDPOINT: http://ministack:4566
       EMULATOR: MINISTACK
       READ_ONLY_MODE: ${READ_ONLY_MODE:-false}
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_HOST: ${MCP_HOST:-0.0.0.0:8082}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]

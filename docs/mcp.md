@@ -101,7 +101,17 @@ Registered services and prefixes:
 | CloudWatch Logs | `cloudwatchlogs_` | 10 |
 | CloudWatch | `cloudwatch_` | 10 |
 | Step Functions | `stepfunctions_` | 10 |
-| **Total** | | **287** (27 S3 + 125 batch 1 + 135 batch 2) |
+| Cognito | `cognito_` | 34 |
+| SESv2 | `sesv2_` | 17 |
+| Kinesis | `kinesis_` | 15 |
+| Lambda | `lambda_` | 12 |
+| KMS | `kms_` | 12 |
+| ElastiCache | `elasticache_` | 12 |
+| ECR | `ecr_` | 11 |
+| OpenSearch | `opensearch_` | 10 |
+| **Total** | | **410** (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3) across 27 service registrations |
+
+MCP `serverInfo.version` is **1.19.0**, aligned with the OpenAPI `info.version` and release version (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`).
 
 ### DynamoDB Streams long tool names
 
@@ -122,6 +132,18 @@ All 4 DynamoDB Streams tools are read-only (`readOnlyHint: true`); the service h
 - **IAM combined operations**: `iam_list_policies_or_get_by_arn` lists managed policies or fetches one when `policyArn` is supplied (same pattern as `ssm_describe_parameters_or_batch_get`); `iam_update_access_key_status` activates or deactivates an access key.
 - **IAM `iam_list_users_for_group`**: backed by `GetGroup` output and returns `{Users, IsTruncated, Marker}` (not `GetGroupUsers`).
 - **Secrets Manager values**: `secretsmanager_get_secret_value` and `secretsmanager_create_secret` / `secretsmanager_put_secret_value` intentionally return/accept secret values; values are never written to logs or error text.
+
+### Batch 3 naming and behavior quirks
+
+- **Cognito mixed operationIds**: `cognito.yaml` combines `cognito*`-prefixed and bare operationIds. Prefixing with `cognito_` yields repeated names by design — `cognito_cognito_list_users`, `cognito_cognito_list_groups`, `cognito_cognito_create_group`, `cognito_cognito_get_group`, `cognito_cognito_delete_group`, `cognito_cognito_list_users_in_group`, `cognito_cognito_list_tags_for_resource`, `cognito_cognito_update_tags`.
+- **Cognito auth ops mutating**: `cognito_initiate_auth`, `cognito_admin_initiate_auth`, and `cognito_respond_to_auth_challenge` are marked `write` (`readOnlyHint: false`), so `READ_ONLY_MODE=true` blocks them. Auth tokens and challenge responses are returned as structured JSON only, never logged.
+- **ElastiCache port methods**: all 12 ElastiCache tools call real `ports.ElastiCachePort` methods (no stubs). Delete tools accept a generic `id` alias plus the specific `cacheClusterId` / `replicationGroupId` field — supply `id`, or the specific id field directly.
+- **SESv2 stubs**: 4 operations return static HTTP-consistent results rather than calling the emulator: `sesv2_get_custom_verification_email_template`, `sesv2_list_dedicated_ip_pools` (`{"pools": []}`), `sesv2_get_dedicated_ip_pool`, `sesv2_get_dedicated_ip_pool_warmup_attributes`.
+- **Base64 fields**: KMS (`plaintext`, `ciphertextBlob`, `generateDataKey`/`generateRandom` outputs), Kinesis (`data`, `records` payloads) and Lambda (`payload`, `zipFile`, invoke response) use base64 strings for binary data. Plaintext/secret values are never logged.
+- **ECR tags and wildcards**: `ecr_list_tags_for_resource` and `ecr_update_tags` derive the resource ARN from `repositoryName` (`arn:aws:ecr:<region>:000000000000:repository/<name>`); `repositoryName` supports wildcard path semantics from the HTTP spec.
+- **Kinesis getRecords**: `kinesis_get_records` requires a `shardIterator` from `kinesis_get_shard_iterator` (or a previous `getRecords` call).
+- **OpenSearch tags**: `opensearch_list_tags`, `opensearch_add_tags`, `opensearch_remove_tags` take a resource `arn` (plus `tagList` / `tagKeys` where applicable), not a `domainName`.
+- **Batch 3 pagination arguments**: Cognito `nextToken`/`maxResults` (plus `limit`/`paginationToken` on `cognito_cognito_list_users`); SESv2 `nextToken`/`pageSize`; Kinesis `limit`/`exclusiveStartStreamName`/`maxResults`/`nextToken`; Lambda `marker`/`maxItems`; KMS `limit`/`marker`; ElastiCache `marker`/`maxRecords`; ECR `nextToken`/`maxResults`. Negative limits/max items are rejected with `invalid arguments`.
 
 ### DynamoDB serialization
 
@@ -553,6 +575,169 @@ All `operationId` values from `pkg/api/services/s3.yaml` are exposed:
 | `stepfunctions_delete_state_machine` | destructive | Delete a Step Functions state machine by ARN. |
 | `stepfunctions_stop_execution` | destructive | Stop a running Step Functions execution. |
 
+## Cognito tools (34)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `cognito_list_user_pools` | read | List Cognito user pools with optional pagination. |
+| `cognito_create_user_pool` | write | Create a Cognito user pool. |
+| `cognito_describe_user_pool` | read | Describe a Cognito user pool by ID. |
+| `cognito_delete_user_pool` | destructive | Delete a Cognito user pool by ID. |
+| `cognito_update_user_pool` | write | Update Cognito user pool settings. |
+| `cognito_cognito_list_users` | read | List users in a Cognito user pool with filter and pagination. |
+| `cognito_admin_create_user` | write | Admin-create a user in a user pool. |
+| `cognito_admin_get_user` | read | Admin-get a user by username from a user pool. |
+| `cognito_admin_update_user_attributes` | write | Admin-update attributes of a user in a user pool. |
+| `cognito_admin_delete_user` | destructive | Admin-delete a user from a user pool. |
+| `cognito_cognito_list_groups` | read | List groups in a Cognito user pool. |
+| `cognito_cognito_create_group` | write | Create a group in a Cognito user pool. |
+| `cognito_cognito_get_group` | read | Get a group from a Cognito user pool. |
+| `cognito_update_group` | write | Update a Cognito user pool group. |
+| `cognito_cognito_delete_group` | destructive | Delete a group from a Cognito user pool. |
+| `cognito_list_user_pool_clients` | read | List app clients for a Cognito user pool. |
+| `cognito_create_user_pool_client` | write | Create an app client for a Cognito user pool. |
+| `cognito_describe_user_pool_client` | read | Describe a Cognito user pool app client. |
+| `cognito_update_user_pool_client` | write | Update a Cognito user pool app client. |
+| `cognito_delete_user_pool_client` | destructive | Delete a Cognito user pool app client. |
+| `cognito_admin_add_user_to_group` | write | Add a user to a Cognito user pool group. |
+| `cognito_admin_list_groups_for_user` | read | List groups a Cognito user belongs to. |
+| `cognito_admin_remove_user_from_group` | destructive | Remove a user from a Cognito user pool group. |
+| `cognito_cognito_list_users_in_group` | read | List users in a Cognito user pool group. |
+| `cognito_admin_set_user_password` | write | Set a user password as Cognito admin. |
+| `cognito_list_resource_servers` | read | List resource servers for a Cognito user pool. |
+| `cognito_create_resource_server` | write | Create a resource server in a Cognito user pool. |
+| `cognito_describe_resource_server` | read | Describe a resource server in a Cognito user pool. |
+| `cognito_delete_resource_server` | destructive | Delete a resource server from a Cognito user pool. |
+| `cognito_cognito_list_tags_for_resource` | read | List tags on a Cognito user pool resource. |
+| `cognito_cognito_update_tags` | write | Add or remove tags on a Cognito user pool resource. |
+| `cognito_initiate_auth` | write | Initiate an authentication flow for a user pool app client. |
+| `cognito_admin_initiate_auth` | write | Initiate an admin authentication flow (for example USER_PASSWORD_AUTH). |
+| `cognito_respond_to_auth_challenge` | write | Respond to a Cognito authentication challenge. |
+
+## SESv2 tools (17)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `sesv2_list_email_identities` | read | List SESv2 email identities with pagination. |
+| `sesv2_create_email_identity` | write | Create an SESv2 email identity. |
+| `sesv2_get_email_identity` | read | Get an SESv2 email identity. |
+| `sesv2_delete_email_identity` | destructive | Delete an SESv2 email identity. |
+| `sesv2_send_email` | write | Send an email via SESv2 (destination and content objects). |
+| `sesv2_send_bulk_email` | write | Send bulk email via SESv2 (defaultContent and bulkEmailEntries). |
+| `sesv2_list_email_templates` | read | List SESv2 email templates with pagination. |
+| `sesv2_create_email_template` | write | Create an SESv2 email template. |
+| `sesv2_get_email_template` | read | Get an SESv2 email template by name. |
+| `sesv2_update_email_template` | write | Update an SESv2 email template. |
+| `sesv2_delete_email_template` | destructive | Delete an SESv2 email template. |
+| `sesv2_list_custom_verification_email_templates` | read | List custom verification email templates (static stub). |
+| `sesv2_get_custom_verification_email_template` | read | Get a custom verification email template (static stub). |
+| `sesv2_list_dedicated_ip_pools` | read | List dedicated IP pools (static stub returning empty pools). |
+| `sesv2_get_dedicated_ip_pool` | read | Get a dedicated IP pool (static stub). |
+| `sesv2_get_dedicated_ip_pool_warmup_attributes` | read | Get dedicated IP pool warmup attributes (static stub). |
+| `sesv2_list_suppressed_destinations` | read | List SESv2 suppressed destinations. |
+
+## Kinesis tools (15)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `kinesis_list_streams` | read | List Kinesis streams with optional pagination. |
+| `kinesis_create_stream` | write | Create a Kinesis stream with a shard count. |
+| `kinesis_delete_stream` | destructive | Delete a Kinesis stream. |
+| `kinesis_describe_stream` | read | Describe a Kinesis stream and its shards. |
+| `kinesis_describe_stream_summary` | read | Get a Kinesis stream summary. |
+| `kinesis_list_shards` | read | List shards for a Kinesis stream with optional pagination. |
+| `kinesis_get_shard_iterator` | read | Get a shard iterator for reading records. |
+| `kinesis_get_records` | read | Get records using a shardIterator. |
+| `kinesis_put_record` | write | Put a single base64-encoded record with a partition key. |
+| `kinesis_put_records` | write | Put a batch of base64-encoded records into a stream. |
+| `kinesis_merge_shards` | write | Merge two adjacent Kinesis shards. |
+| `kinesis_split_shard` | write | Split a Kinesis shard at a new starting hash key. |
+| `kinesis_update_shard_count` | write | Update the target shard count of a stream. |
+| `kinesis_enable_enhanced_monitoring` | write | Enable enhanced shard-level monitoring. |
+| `kinesis_disable_enhanced_monitoring` | write | Disable enhanced shard-level monitoring. |
+
+## Lambda tools (12)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `lambda_list_functions` | read | List Lambda functions with optional pagination. |
+| `lambda_create_function` | write | Create a Lambda function from runtime, role, handler and code. |
+| `lambda_get_function` | read | Get a Lambda function configuration and code location. |
+| `lambda_delete_function` | destructive | Delete a Lambda function. |
+| `lambda_invoke_function` | write | Invoke a Lambda function with optional base64 payload. |
+| `lambda_update_function_configuration` | write | Update a Lambda function configuration. |
+| `lambda_update_function_code` | write | Update a Lambda function code package. |
+| `lambda_get_function_configuration` | read | Get configuration for a Lambda function. |
+| `lambda_list_event_source_mappings` | read | List Lambda event source mappings with optional pagination. |
+| `lambda_create_event_source_mapping` | write | Create a Lambda event source mapping. |
+| `lambda_get_event_source_mapping` | read | Get a Lambda event source mapping by UUID. |
+| `lambda_delete_event_source_mapping` | destructive | Delete a Lambda event source mapping by UUID. |
+
+## KMS tools (12)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `kms_list_keys` | read | List KMS keys with optional pagination. |
+| `kms_create_key` | write | Create a KMS key. |
+| `kms_describe_key` | read | Describe a KMS key by ID or alias. |
+| `kms_get_key_policy` | read | Get the key policy for a KMS key. |
+| `kms_enable_key` | write | Enable a disabled KMS key. |
+| `kms_disable_key` | write | Disable a KMS key. |
+| `kms_schedule_key_deletion` | destructive | Schedule deletion of a KMS key. |
+| `kms_delete_alias` | destructive | Delete a KMS alias. |
+| `kms_encrypt` | write | Encrypt base64 plaintext with a KMS key. |
+| `kms_decrypt` | write | Decrypt a base64 ciphertext blob. |
+| `kms_generate_data_key` | write | Generate a base64 data key for a KMS key. |
+| `kms_generate_random` | write | Generate base64 random bytes. |
+
+## ElastiCache tools (12)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `elasticache_describe_cache_clusters` | read | Describe ElastiCache cache clusters with optional filters and pagination. |
+| `elasticache_create_cache_cluster` | write | Create an ElastiCache cache cluster. |
+| `elasticache_delete_cache_cluster` | destructive | Delete an ElastiCache cache cluster (accepts id or cacheClusterId). |
+| `elasticache_describe_replication_groups` | read | Describe ElastiCache replication groups with optional pagination. |
+| `elasticache_create_replication_group` | write | Create an ElastiCache replication group. |
+| `elasticache_delete_replication_group` | destructive | Delete an ElastiCache replication group (accepts id or replicationGroupId). |
+| `elasticache_describe_cache_parameter_groups` | read | Describe cache parameter groups with optional pagination. |
+| `elasticache_describe_cache_parameters` | read | Describe parameters in a cache parameter group. |
+| `elasticache_describe_cache_subnet_groups` | read | Describe cache subnet groups with optional pagination. |
+| `elasticache_describe_cache_security_groups` | read | Describe cache security groups with optional pagination. |
+| `elasticache_describe_snapshots` | read | Describe ElastiCache snapshots with optional filters and pagination. |
+| `elasticache_describe_update_actions` | read | Describe ElastiCache service update actions with optional filters and pagination. |
+
+## ECR tools (11)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `ecr_describe_repositories` | read | Describe ECR repositories with optional name filters and pagination. |
+| `ecr_create_repository` | write | Create an ECR repository. |
+| `ecr_describe_repository` | read | Describe a single ECR repository. |
+| `ecr_delete_repository` | destructive | Delete an ECR repository. |
+| `ecr_get_authorization_token` | read | Get an ECR registry authorization token. |
+| `ecr_list_images` | read | List images in an ECR repository with optional pagination. |
+| `ecr_describe_images` | read | Describe images in an ECR repository. |
+| `ecr_batch_get_image` | read | Batch get images from an ECR repository. |
+| `ecr_batch_delete_image` | destructive | Batch delete image IDs from an ECR repository. |
+| `ecr_list_tags_for_resource` | read | List tags for an ECR repository ARN derived from repositoryName. |
+| `ecr_update_tags` | write | Add or remove tags for an ECR repository ARN derived from repositoryName. |
+
+## OpenSearch tools (10)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `opensearch_list_domain_names` | read | List OpenSearch domain names with optional engineType filter. |
+| `opensearch_create_domain` | write | Create an OpenSearch domain. |
+| `opensearch_describe_domain` | read | Describe an OpenSearch domain. |
+| `opensearch_delete_domain` | destructive | Delete an OpenSearch domain. |
+| `opensearch_update_domain_config` | write | Update an OpenSearch domain configuration. |
+| `opensearch_describe_domain_config` | read | Describe an OpenSearch domain configuration. |
+| `opensearch_list_tags` | read | List tags for an OpenSearch resource ARN. |
+| `opensearch_add_tags` | write | Add tags to an OpenSearch resource ARN. |
+| `opensearch_remove_tags` | destructive | Remove tag keys from an OpenSearch resource ARN. |
+| `opensearch_get_compatible_versions` | read | Get OpenSearch engine versions compatible with a domain. |
+
 ## Binary outputs
 
 `s3_get_object` never returns raw object bytes. It returns object metadata plus a short-lived presigned GET URL:
@@ -576,7 +761,7 @@ Use `s3_head_object` for metadata only, or `s3_presign_get_object` for a URL wit
 
 ## Read-only mode
 
-When `READ_ONLY_MODE=true`, every mutating tool across all 19 services (including `s3_presign_put_object` and batch-2 writes/destructives such as `vpc_vpc_create_vpc`, `iam_delete_user`, `sqs_send_message`, `secretsmanager_put_secret_value`, `cloudwatchlogs_delete_log_group`, `cloudwatch_put_metric_alarm`, `stepfunctions_start_execution`) is rejected before touching the emulator. Read-only tools still work.
+When `READ_ONLY_MODE=true`, every mutating tool across all 27 services (including `s3_presign_put_object`, batch-2 writes/destructives such as `vpc_vpc_create_vpc`, `iam_delete_user`, `sqs_send_message`, `secretsmanager_put_secret_value`, `cloudwatchlogs_delete_log_group`, `cloudwatch_put_metric_alarm`, `stepfunctions_start_execution`, and batch-3 writes/destructives such as `cognito_admin_initiate_auth`, `cognito_delete_user_pool`, `lambda_invoke_function`, `kms_schedule_key_deletion`, `kinesis_create_stream`, `ecr_batch_delete_image`, `opensearch_remove_tags`, `sesv2_send_email`) is rejected before touching the emulator. Read-only tools still work.
 
 Read-only denial is an MCP tool error result:
 
@@ -764,6 +949,70 @@ Arguments are camelCase JSON objects.
 {"stateMachineArn": "arn:aws:states:us-east-1:000000000000:stateMachine:test"}
 ```
 
+### Batch 3 service tools (read + write)
+
+```json
+// cognito_list_user_pools
+{"nextToken": "tok", "maxResults": 10}
+
+// cognito_admin_initiate_auth
+{"userPoolId": "x", "clientId": "y", "authFlow": "USER_PASSWORD_AUTH", "authParameters": {"USERNAME": "u", "PASSWORD": "p"}}
+
+// cognito_cognito_list_users
+{"userPoolId": "x", "limit": 10, "paginationToken": "tok"}
+
+// sesv2_list_email_identities
+{"nextToken": "tok", "pageSize": 10}
+
+// sesv2_send_email
+{"fromEmailAddress": "sender@example.com", "destination": {"ToAddresses": ["to@example.com"]}, "content": {"Simple": {"Subject": {"Data": "hi"}, "Body": {"Text": {"Data": "hello"}}}}}
+
+// kinesis_describe_stream
+{"streamName": "x"}
+
+// kinesis_create_stream
+{"streamName": "x", "shardCount": 1}
+
+// kinesis_get_shard_iterator
+{"streamName": "x", "shardId": "shardId-000000000000", "shardIteratorType": "LATEST"}
+
+// lambda_list_functions
+{"marker": "m", "maxItems": 10}
+
+// lambda_invoke_function
+{"functionName": "x", "payload": "<base64>"}
+
+// lambda_create_function
+{"functionName": "x", "runtime": "nodejs20.x", "role": "arn:aws:iam::000000000000:role/lambda", "handler": "index.handler", "code": {"ZipFile": "<base64>"}}
+
+// kms_list_keys
+{"limit": 10, "marker": "m"}
+
+// kms_decrypt
+{"ciphertextBlob": "<base64>"}
+
+// kms_encrypt
+{"keyId": "alias/x", "plaintext": "<base64>"}
+
+// elasticache_describe_cache_clusters
+{"cacheClusterId": "cc1", "maxRecords": 5}
+
+// elasticache_create_cache_cluster
+{"cacheClusterId": "cc1", "numCacheNodes": 1, "cacheNodeType": "cache.t3.micro", "engine": "redis"}
+
+// ecr_describe_repositories
+{"nextToken": "tok", "maxResults": 5}
+
+// ecr_create_repository
+{"repositoryName": "x"}
+
+// opensearch_list_domain_names
+{"engineType": "OpenSearch"}
+
+// opensearch_create_domain
+{"domainName": "x", "engineVersion": "OpenSearch_2.11"}
+```
+
 ### Pagination
 
 ```json
@@ -827,6 +1076,37 @@ Arguments are camelCase JSON objects.
 
 // cloudwatch_describe_alarm_history
 {"alarmName": "a", "maxRecords": 10, "nextToken": "tok"}
+
+// Batch 3: nextToken / maxResults (Cognito, SESv2, ECR)
+// cognito_list_user_pools
+{"nextToken": "tok", "maxResults": 10}
+
+// cognito_cognito_list_users
+{"userPoolId": "x", "limit": 10, "paginationToken": "tok"}
+
+// sesv2_list_email_identities
+{"nextToken": "tok", "pageSize": 10}
+
+// ecr_list_images
+{"repositoryName": "x", "nextToken": "tok", "maxResults": 10}
+
+// Kinesis: limit / exclusiveStartStreamName / maxResults / nextToken
+// kinesis_list_streams
+{"limit": 10, "exclusiveStartStreamName": "x"}
+
+// kinesis_list_shards
+{"streamName": "x", "maxResults": 10, "nextToken": "tok"}
+
+// Lambda / KMS: marker / maxItems or limit / marker
+// lambda_list_functions
+{"marker": "m", "maxItems": 10}
+
+// kms_list_keys
+{"limit": 10, "marker": "m"}
+
+// ElastiCache: marker / maxRecords
+// elasticache_describe_cache_clusters
+{"marker": "m", "maxRecords": 10}
 ```
 
 ## Architecture
@@ -836,4 +1116,6 @@ Arguments are camelCase JSON objects.
 - `pkg/proxy/internal/adapters/mcp/server.go` — Streamable HTTP server, lifecycle, tool registration, result rendering.
 - `pkg/proxy/internal/adapters/mcp/s3.go` — S3 typed schemas + annotations; delegates to `internal/mcp`.
 - `pkg/proxy/internal/application/app.go` — wiring into the existing errgroup; `RunMCP` shutdown pattern.
-- Flat per-service pattern: one `pkg/proxy/internal/mcp/<service>.go` (tool specs + handlers) and one `pkg/proxy/internal/adapters/mcp/<service>.go` (typed schemas) per service, no per-service subfolders; shared `service.go` / `server.go` stay generic. Batch 2 adds `vpc.go`, `iam.go`, `ec2.go`, `cloudfront.go`, `sqs.go`, `secretsmanager.go`, `cloudwatchlogs.go`, `cloudwatch.go`, `stepfunctions.go` and matching adapter files.
+- Flat per-service pattern: one `pkg/proxy/internal/mcp/<service>.go` (tool specs + handlers) and one `pkg/proxy/internal/adapters/mcp/<service>.go` (typed schemas) per service, no per-service subfolders; shared `service.go` / `server.go` stay generic. Batch 2 adds `vpc.go`, `iam.go`, `ec2.go`, `cloudfront.go`, `sqs.go`, `secretsmanager.go`, `cloudwatchlogs.go`, `cloudwatch.go`, `stepfunctions.go`; batch 3 adds `cognito.go`, `lambda.go`, `kms.go`, `elasticache.go`, `kinesis.go`, `ecr.go`, `opensearch.go`, `sesv2.go`, with matching adapter files.
+- `pkg/proxy/internal/application/mcp_registrations.go` holds the single `mcpServiceRegistrations` slice (27 entries, S3 first); `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` guard exact spec-to-tool parity and the 410-tool global total.
+- `pkg/proxy/internal/adapters/mcp/server.go` defines `ServerVersion = "1.19.0"` (MCP `serverInfo.version`), aligned with OpenAPI `info.version` and the release version.

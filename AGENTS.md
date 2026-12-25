@@ -179,18 +179,24 @@ Full workflow in `ADDING_SERVICES.md` (16-18 files per service). Backend/contrac
 1. Spec: `pkg/api/services/<service>.yaml` + `openapi.definitions.yaml` (tag + `services:` entry)
 2. `make openapi` (bundle) → `make openapi-lint` → `make gen-api`
 3. Handler: `internal/adapters/http/<service>.go` + generated `ServerInterface` method in `server_adapter.go` (no manual route registration)
-4. Backend unit/integration tests + gates (`make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`); commit bundle + `v1.go`
+4. **MCP tools (MANDATORY for every new service)** — expose every `operationId` in `pkg/api/services/<service>.yaml` as `<service>_<normalized_operation_id>`:
+   - `pkg/proxy/internal/mcp/<service>.go` + `<service>_test.go` — tool specs, strict arg validation, read-only/destructive annotations, handlers consuming **only `ports.ProxyService`** accessors (no HTTP handler/AWS adapter calls).
+   - `pkg/proxy/internal/adapters/mcp/<service>.go` + `<service>_test.go` — typed JSON schemas + annotations delegating to `internal/mcp`.
+   - Register in `mcpServiceRegistrations` (single slice in `pkg/proxy/internal/application/mcp_registrations.go`); update `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` (per-service count + 410-tool global total).
+   - Add the service's tool table to `docs/mcp.md`; run `go test ./pkg/proxy/internal/mcp/...` and keep project coverage **>= 90%**; QA smoke expects updated tool counts and one read + one mutating call per service.
+   - MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) tracks the OpenAPI/release version (currently `1.19.0`).
+5. Backend unit/integration tests + gates (`make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`); commit bundle + `v1.go`
 
 Frontend:
 
-5. API client + unit test: `pkg/ui/src/api/services/<service>.ts` + `<service>.test.ts` (**required — do not skip**)
-6. Composable + unit test: `composables/use<Service>.ts` + `.test.ts`
-7. Components + barrel + Storybook stories (Default/Loading/Empty/Error): `components/<service>/`
-8. Integration test: `components/<service>/integration.test.ts`
-9. View: `views/services/<Service>.vue`
-10. Route: `router/index.ts`
-11. Nav: `components/layout/Sidebar.vue`
-12. E2E (QA): `pkg/test/e2e/services/<service>.spec.ts`
+6. API client + unit test: `pkg/ui/src/api/services/<service>.ts` + `<service>.test.ts` (**required — do not skip**)
+7. Composable + unit test: `composables/use<Service>.ts` + `.test.ts`
+8. Components + barrel + Storybook stories (Default/Loading/Empty/Error): `components/<service>/`
+9. Integration test: `components/<service>/integration.test.ts`
+10. View: `views/services/<Service>.vue`
+11. Route: `router/index.ts`
+12. Nav: `components/layout/Sidebar.vue`
+13. E2E (QA): `pkg/test/e2e/services/<service>.spec.ts`
 
 **Every new component needs Storybook stories** with Default, Loading, Empty, Error states.
 

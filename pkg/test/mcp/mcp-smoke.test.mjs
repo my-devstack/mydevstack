@@ -107,12 +107,13 @@ class McpClient {
       params: {
         protocolVersion: '2025-03-26',
         capabilities: {},
-        clientInfo: { name: 'qa-b29-smoke', version: '1.0.0' },
+        clientInfo: { name: 'qa-b32-smoke', version: '1.0.0' },
       },
     })
     if (r.error) throw new Error(`initialize error: ${JSON.stringify(r.error)}`)
     assert.equal(typeof r.result?.protocolVersion, 'string')
     assert.equal(r.result?.serverInfo?.name, 'mydevstack')
+    assert.equal(r.result?.serverInfo?.version, '1.19.0')
     const n = await this.post({ jsonrpc: '2.0', method: 'notifications/initialized' }, true)
     assert.ok(n.status === 202 || n.status === 200, `initialized notification status ${n.status}`)
     return r.result
@@ -271,10 +272,10 @@ after(async () => {
   }
 })
 
-test('initialize + tools/list: 287 unique tools (27 S3 + 125 batch 1 + 135 batch 2) with typed schemas and annotations', { timeout: 15000 }, async () => {
+test('initialize + tools/list: 410 unique tools (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3) with typed schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
-  assert.equal(tools.length, 287, `expected 287 tools, got ${tools.length}`)
-  assert.equal(new Set(tools.map((t) => t.name)).size, 287, 'tool names not unique')
+  assert.equal(tools.length, 410, `expected 410 tools, got ${tools.length}`)
+  assert.equal(new Set(tools.map((t) => t.name)).size, 410, 'tool names not unique')
   const batch2Prefixes = [
     'vpc',
     'iam',
@@ -289,6 +290,12 @@ test('initialize + tools/list: 287 unique tools (27 S3 + 125 batch 1 + 135 batch
   for (const prefix of batch2Prefixes) {
     assert.ok(tools.some((t) => t.name.startsWith(`${prefix}_`)), `missing batch-2 tools for ${prefix}`)
   }
+  const batch3Prefixes = ['cognito', 'sesv2', 'kinesis', 'lambda', 'kms', 'elasticache', 'ecr', 'opensearch']
+  for (const prefix of batch3Prefixes) {
+    assert.ok(tools.some((t) => t.name.startsWith(`${prefix}_`)), `missing batch-3 tools for ${prefix}`)
+  }
+  const batch3Count = tools.filter((t) => batch3Prefixes.some((p) => t.name.startsWith(`${p}_`))).length
+  assert.equal(batch3Count, 123, `expected 123 batch-3 tools, got ${batch3Count}`)
   const s3Tools = tools.filter((t) => t.name.startsWith('s3_'))
   const names = s3Tools.map((t) => t.name)
   assert.equal(s3Tools.length, 27, `expected 27 S3 tools, got ${s3Tools.length} of ${tools.length}`)

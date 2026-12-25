@@ -70,6 +70,9 @@ docker run -d \
   -p 8081:8081 \
   -e AWS_ENDPOINT=http://host.docker.internal:4566 \
   beabys/mydevstack:latest
+
+# Optional MCP server (disabled by default): add -p 8082:8082,
+# -e MCP_ENABLED=true -e MCP_HOST=0.0.0.0:8082 → http://localhost:8082/mcp
 ```
 
 ---

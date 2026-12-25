@@ -32,7 +32,28 @@ Or use the Makefile wrappers: `make compose-up`, `make compose-up-floci`, `make 
 
 - `3000` — Vue UI
 - `8081` — Go proxy backend
+- `8082` — MCP server (published only when enabled)
 - `4566` — AWS emulator
+
+## MCP server (opt-in)
+
+MCP is **disabled by default** (`MCP_ENABLED=false`), so no listener binds on `:8082`. All three compose files set:
+
+```yaml
+environment:
+  MCP_ENABLED: ${MCP_ENABLED:-false}
+  MCP_HOST: ${MCP_HOST:-0.0.0.0:8082}
+ports:
+  - "8082:8082" # MCP server (optional; set MCP_ENABLED=true)
+```
+
+Enable it from the repo root (where `.env` lives):
+
+```bash
+MCP_ENABLED=true docker compose -f examples/docker-compose/docker-compose.yml up -d
+```
+
+Then point an MCP Streamable HTTP client at `http://localhost:8082/mcp`. `MCP_HOST` binds `0.0.0.0:8082` inside the container so the published host port is reachable; `READ_ONLY_MODE=true` also blocks mutating MCP tools. Full tool list and client examples: [`docs/mcp.md`](../../docs/mcp.md).
 
 ## `.env` placement caveat
 
