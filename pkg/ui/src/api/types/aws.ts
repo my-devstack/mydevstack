@@ -1398,3 +1398,112 @@ export interface CloudFrontCreateOriginAccessControlRequest {
   SigningBehavior: string
   SigningProtocol: string
 }
+
+// ============================================================
+// Firehose (Amazon Data Firehose) Types
+// ============================================================
+
+export interface FirehoseTag {
+  Key: string
+  Value: string
+}
+
+export interface FirehoseBufferingHints {
+  SizeInMBs?: number
+  IntervalInSeconds?: number
+}
+
+export interface FirehoseKMSEncryptionConfig {
+  AWSKMSKeyARN: string
+}
+
+export interface FirehoseEncryptionConfiguration {
+  NoEncryptionConfig?: 'NoEncryption'
+  KMSEncryptionConfig?: FirehoseKMSEncryptionConfig
+}
+
+export interface FirehoseExtendedS3DestinationConfiguration {
+  RoleARN: string
+  BucketARN: string
+  Prefix?: string
+  ErrorOutputPrefix?: string
+  BufferingHints?: FirehoseBufferingHints
+  CompressionFormat?: string
+  EncryptionConfiguration?: FirehoseEncryptionConfiguration
+}
+
+export interface FirehoseExtendedS3DestinationUpdate {
+  RoleARN?: string
+  BucketARN?: string
+  Prefix?: string
+  ErrorOutputPrefix?: string
+  BufferingHints?: FirehoseBufferingHints
+  CompressionFormat?: string
+  EncryptionConfiguration?: FirehoseEncryptionConfiguration
+}
+
+export interface FirehoseEncryptionConfigurationInput {
+  KeyType: 'AWS_OWNED_CMK' | 'CUSTOMER_MANAGED_CMK'
+  KeyARN?: string
+}
+
+export interface FirehoseDeliveryStreamEncryptionConfiguration {
+  Status?: string
+  KeyType?: string
+  KeyARN?: string
+}
+
+export interface FirehoseDestinationDescription {
+  DestinationId?: string
+  ExtendedS3DestinationDescription?: FirehoseExtendedS3DestinationUpdate
+}
+
+export interface FirehoseDeliveryStreamDescription {
+  DeliveryStreamName?: string
+  DeliveryStreamARN?: string
+  DeliveryStreamStatus?: string
+  DeliveryStreamType?: string
+  VersionId?: string
+  CreateTimestamp?: number
+  LastUpdateTimestamp?: number
+  Destinations?: FirehoseDestinationDescription[]
+  HasMoreDestinations?: boolean
+  DeliveryStreamEncryptionConfiguration?: FirehoseDeliveryStreamEncryptionConfiguration
+  Tags?: FirehoseTag[]
+}
+
+export interface FirehoseCreateDeliveryStreamInput {
+  DeliveryStreamName: string
+  DeliveryStreamType?: 'DirectPut' | 'KinesisStreamAsSource'
+  ExtendedS3DestinationConfiguration?: FirehoseExtendedS3DestinationConfiguration
+  DeliveryStreamEncryptionConfigurationInput?: FirehoseEncryptionConfigurationInput
+  Tags?: FirehoseTag[]
+}
+
+export interface FirehoseUpdateDestinationInput {
+  CurrentDeliveryStreamVersionId?: string
+  DestinationId?: string
+  ExtendedS3DestinationUpdate?: FirehoseExtendedS3DestinationUpdate
+}
+
+export interface FirehoseListDeliveryStreamsOutput {
+  DeliveryStreamNames: string[]
+  HasMoreDeliveryStreams?: boolean
+}
+
+export interface FirehoseCreateDeliveryStreamOutput {
+  DeliveryStreamARN?: string
+}
+
+export interface FirehoseDescribeDeliveryStreamOutput {
+  DeliveryStreamDescription?: FirehoseDeliveryStreamDescription
+}
+
+export interface FirehoseListTagsForDeliveryStreamOutput {
+  Tags?: FirehoseTag[]
+  HasMoreTags?: boolean
+}
+
+export interface FirehosePutRecordOutput {
+  RecordId?: string
+}

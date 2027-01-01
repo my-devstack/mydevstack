@@ -166,6 +166,41 @@ export {
   getShardIterator,
 } from './kinesis'
 
+// Firehose Service
+export {
+  firehoseService,
+  listDeliveryStreams,
+  createDeliveryStream,
+  describeDeliveryStream,
+  deleteDeliveryStream,
+  updateDestination,
+  startDeliveryStreamEncryption,
+  stopDeliveryStreamEncryption,
+  listTagsForDeliveryStream,
+  tagDeliveryStream,
+  untagDeliveryStream,
+  putRecord as putFirehoseRecord,
+  FirehoseService,
+} from './firehose'
+export type {
+  FirehoseTag,
+  FirehoseBufferingHints,
+  FirehoseEncryptionConfiguration,
+  FirehoseExtendedS3DestinationConfiguration,
+  FirehoseExtendedS3DestinationUpdate,
+  FirehoseEncryptionConfigurationInput,
+  FirehoseCreateDeliveryStreamInput,
+  FirehoseListDeliveryStreamsOutput,
+  FirehoseCreateDeliveryStreamOutput,
+  FirehoseUpdateDestinationInput,
+  FirehoseDeliveryStreamEncryptionConfiguration,
+  FirehoseDestinationDescription,
+  FirehoseDeliveryStreamDescription,
+  FirehoseDescribeDeliveryStreamOutput,
+  FirehoseListTagsForDeliveryStreamOutput,
+  FirehosePutRecordOutput,
+} from './firehose'
+
 // CloudFormation Service
 export {
   cloudFormationService,

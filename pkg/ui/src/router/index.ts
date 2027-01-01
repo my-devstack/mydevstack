@@ -91,6 +91,13 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/services/Kinesis.vue'),
     meta: { title: 'Kinesis', service: 'kinesis' },
   },
+  // Firehose
+  {
+    path: '/services/firehose',
+    name: 'Firehose',
+    component: () => import('@/views/services/Firehose.vue'),
+    meta: { title: 'Firehose', service: 'firehose' },
+  },
   // CloudFormation
   {
     path: '/services/cloudformation',
