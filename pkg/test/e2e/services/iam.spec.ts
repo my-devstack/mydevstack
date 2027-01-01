@@ -1,31 +1,63 @@
 import { test, expect } from '../fixtures.js'
 
+const IAM_LIST_RESOURCES = ['users', 'roles', 'policies', 'groups']
+
+function isIamListResponse(res: any, resource: string) {
+  return (
+    res.request().method() === 'GET' &&
+    new URL(res.url()).pathname.endsWith(`/iam/${resource}`)
+  )
+}
+
+// Navigate to IAM and wait for the list requests the page fires on mount.
+// Skipped when already on the IAM route (hash-only navigation does not remount).
+async function gotoIam(page: any) {
+  const alreadyOnIam = new URL(page.url()).hash.startsWith('#/services/iam')
+  const listResponses = alreadyOnIam
+    ? []
+    : IAM_LIST_RESOURCES.map(resource =>
+        page.waitForResponse(
+          (res: any) => isIamListResponse(res, resource),
+          { timeout: 20000 }
+        )
+      )
+
+  await page.goto('/#/services/iam')
+  await page.waitForLoadState('domcontentloaded')
+  await Promise.all(listResponses)
+}
+
 async function showAllItems(page: any) {
+  // Content (and pagination) only renders once the loading spinner is gone
+  await expect(page.locator('svg.animate-spin')).toHaveCount(0, { timeout: 15000 })
   // Set per-page to 50 so all items visible on one page
-  const showLabel = page.getByText('Show:')
+  const showLabel = page.getByText('Show:').first()
   if (await showLabel.isVisible({ timeout: 2000 }).catch(() => false)) {
     const perPageSelect = showLabel.locator('..').locator('select')
     await perPageSelect.selectOption('50')
-    await page.waitForTimeout(300)
+    await expect(perPageSelect).toHaveValue('50')
   }
 }
 
 async function switchTab(page: any, tabName: string) {
-  await page.goto('/#/services/iam')
-  await page.waitForLoadState('domcontentloaded')
+  await gotoIam(page)
   await page.getByRole('tab', { name: tabName }).click()
   await expect(page.getByRole('tab', { name: tabName })).toBeVisible()
   await showAllItems(page)
 }
 
 async function createUser(page: any, userName: string) {
-  await page.goto('/#/services/iam')
-  await page.waitForLoadState('domcontentloaded')
+  await gotoIam(page)
   await expect(page.getByRole('button', { name: 'Create User' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Create User' }).first().click()
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15000 })
   await page.getByPlaceholder('username').fill(userName)
+  const created = page.waitForResponse(
+    (res: any) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/iam/users'),
+    { timeout: 20000 }
+  )
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await created
   await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 15000 })
   await showAllItems(page)
 }
@@ -40,7 +72,12 @@ async function createRole(page: any, roleName: string) {
     Version: '2012-10-17',
     Statement: [{ Effect: 'Allow', Principal: { Service: 'ec2.amazonaws.com' }, Action: 'sts:AssumeRole' }]
   }))
+  const created = page.waitForResponse(
+    (res: any) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/iam/roles'),
+    { timeout: 20000 }
+  )
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await created
   await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 15000 })
   await showAllItems(page)
 }
@@ -51,14 +88,18 @@ async function createGroup(page: any, groupName: string) {
   await page.getByRole('button', { name: 'Create Group' }).first().click()
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15000 })
   await page.getByPlaceholder('my-group').fill(groupName)
+  const created = page.waitForResponse(
+    (res: any) => res.request().method() === 'POST' && new URL(res.url()).pathname.endsWith('/iam/groups'),
+    { timeout: 20000 }
+  )
   await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await created
   await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 15000 })
   await showAllItems(page)
 }
 
 async function createPolicy(page: any, policyName: string) {
   await switchTab(page, 'Policies')
-  await page.waitForTimeout(1000)
   await expect(page.getByRole('button', { name: 'Create' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Create' }).first().click()
   await expect(page.getByRole('dialog')).toBeVisible({ timeout: 15000 })

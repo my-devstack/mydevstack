@@ -14,24 +14,38 @@ async function apiDelete(page: any, path: string) {
   await page.request.delete(`${PROXY}/apigateway${path}`).catch(() => {})
 }
 
-async function showAllItems(page: any) {
-  const showLabel = page.getByText('Show:')
-  if (await showLabel.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await showLabel.locator('..').locator('select').selectOption('50')
-    await page.waitForTimeout(300)
-  }
+// The API lists are not paginated, so no per-page handling is needed here.
+
+// Expands an API row and waits for the stages request that the expansion fires
+// (V2: GET /apigateway/apis/{id}/stages, V1: GET /apigateway/rest-apis/{id}/stages)
+async function expandRow(page: any, row: any) {
+  const stagesLoaded = page.waitForResponse(
+    (res: any) =>
+      res.request().method() === 'GET' &&
+      new URL(res.url()).pathname.endsWith('/stages'),
+    { timeout: 8000 }
+  )
+  await row.locator('.grid.grid-cols-12').first().click()
+  await stagesLoaded
 }
 
 async function openTabAndExpand(page: any, tabName: string, name: string) {
+  // Anchor on the API list request that populates the tab's rows
+  // (V1: GET /apigateway/rest-apis at mount, V2: GET /apigateway/apis on tab switch)
+  const listLoaded = page.waitForResponse(
+    (res: any) =>
+      res.request().method() === 'GET' &&
+      /\/apigateway\/(apis|rest-apis)$/.test(new URL(res.url()).pathname),
+    { timeout: 8000 }
+  )
   await page.goto('/#/services/api-gateway')
   await page.waitForLoadState('domcontentloaded')
   await page.getByRole('tab', { name: tabName, exact: true }).click()
   await page.waitForLoadState('domcontentloaded')
-  await showAllItems(page)
+  await listLoaded
   const row = page.locator('.border.rounded-lg').filter({ hasText: name }).first()
   await expect(row).toBeVisible({ timeout: 10000 })
-  await row.locator('.grid.grid-cols-12').first().click()
-  await page.waitForTimeout(300)
+  await expandRow(page, row)
 }
 
 async function seedV2Api(page: any, name: string): Promise<string> {
@@ -170,10 +184,9 @@ test.describe('API Gateway V2', () => {
     // Refresh to see new route
     await page.reload()
     await page.waitForLoadState('domcontentloaded')
-    await showAllItems(page)
     const row = page.locator('.border.rounded-lg').filter({ hasText: apiName }).first()
-    await row.locator('.grid.grid-cols-12').first().click()
-    await page.waitForTimeout(300)
+    await expect(row).toBeVisible({ timeout: 10000 })
+    await expandRow(page, row)
 
     // Click Edit Route on JWT-authenticated route
     const jwtRouteRow = row.locator('div').filter({ hasText: /^GET \/jwt-test/ }).first()
