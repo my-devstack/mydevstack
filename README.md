@@ -62,9 +62,11 @@ See [`docs/getting-started.md`](docs/getting-started.md) for the full quickstart
 
 ```bash
 # Start your emulator first (e.g., FloCi; Docker socket needed for Lambda/ECR)
+# FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1 flushes Firehose records to S3 immediately (local dev / CI only)
 docker run -d --name floci -p 4566:4566 \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -e FLOCI_SERVICES_ECR_ENABLED=true \
+  -e FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1 \
   floci/floci:latest
 
 # Then run MyDevStack

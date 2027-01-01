@@ -84,6 +84,8 @@ Open the UI at <http://localhost:3000>.
 
 That confirms UI ↔ proxy ↔ emulator path works end to end.
 
+Firehose is available too (`/#/services/firehose`): create a delivery stream targeting an S3 bucket, then put a record — with `FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1` the object appears in S3 right away.
+
 ---
 
 ## Path B — Prebuilt binary
@@ -155,11 +157,14 @@ docker run --rm -it -p 4566:4566 \
   -e FLOCI_SERVICES_OPENSEARCH_MOCK=true \
   -e FLOCI_SERVICES_MSK_MOCK=true \
   -e FLOCI_SERVICES_ECR_ENABLED=true \
+  -e FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1 \
   floci/floci:latest
 
 # MiniStack:
 docker run --rm -it -p 4566:4566 beabys/ministack:latest
 ```
+
+`FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1` is a local-dev convenience: Floci flushes each Firehose `PutRecord` to S3 immediately instead of waiting for buffering hints (interval / size). The Floci Compose stack sets the same env var. Omit it to exercise real Firehose buffering behavior.
 
 ### 3. Start proxy + UI
 

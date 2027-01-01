@@ -39,6 +39,10 @@ vi.mock('@/api/services/kinesis', () => ({
   listStreams: vi.fn(),
 }))
 
+vi.mock('@/api/services/firehose', () => ({
+  listDeliveryStreams: vi.fn(),
+}))
+
 vi.mock('@/api/services/kms', () => ({
   listKeys: vi.fn(),
 }))
@@ -105,6 +109,7 @@ import * as iamApi from '@/api/services/iam'
 import * as rdsApi from '@/api/services/rds'
 import * as apigwApi from '@/api/services/api-gateway'
 import * as kinesisApi from '@/api/services/kinesis'
+import * as firehoseApi from '@/api/services/firehose'
 import * as kmsApi from '@/api/services/kms'
 import * as secretsApi from '@/api/services/secrets-manager'
 import * as elasticacheApi from '@/api/services/elasticache'
@@ -129,6 +134,10 @@ describe('useServiceRegistry', () => {
     vi.mocked(rdsApi.describeDBInstances).mockResolvedValue([{ DBInstanceIdentifier: 'db1' }])
     vi.mocked(apigwApi.getRestApis).mockResolvedValue({ Items: [{ Id: 'api1' }] })
     vi.mocked(kinesisApi.listStreams).mockResolvedValue({ StreamNames: ['stream1'] })
+    vi.mocked(firehoseApi.listDeliveryStreams).mockResolvedValue({
+      DeliveryStreamNames: ['firehose-stream1'],
+      HasMoreDeliveryStreams: false,
+    })
     vi.mocked(kmsApi.listKeys).mockResolvedValue({ Keys: [{ KeyId: 'key1' }] })
     vi.mocked(secretsApi.listSecrets).mockResolvedValue({ SecretList: [{ Name: 'secret1' }] })
     vi.mocked(elasticacheApi.describeReplicationGroups).mockResolvedValue([{ ReplicationGroupId: 'rg1' }])
@@ -179,6 +188,39 @@ describe('useServiceRegistry', () => {
       expect(cloudformation?.color).toBeDefined()
       expect(cloudformation?.bgColor).toBeDefined()
       expect(cloudformation?.statsFetcher).toBeInstanceOf(Function)
+    })
+
+    it('should have firehose service config', () => {
+      const firehose = SERVICE_CONFIGS.find(s => s.id === 'firehose')
+      expect(firehose).toBeDefined()
+      expect(firehose?.name).toBe('Firehose Delivery Streams')
+      expect(firehose?.category).toBe('analytics')
+      expect(firehose?.route).toBe('/services/firehose')
+      expect(firehose?.color).toBe('text-orange-500')
+      expect(firehose?.bgColor).toBe('bg-orange-500')
+      expect(firehose?.enabled).toBe(true)
+      expect(firehose?.statsFetcher).toBeInstanceOf(Function)
+    })
+
+    it('firehose statsFetcher calls listDeliveryStreams and returns stream count', async () => {
+      const firehose = SERVICE_CONFIGS.find(s => s.id === 'firehose')
+      vi.mocked(firehoseApi.listDeliveryStreams).mockResolvedValue({
+        DeliveryStreamNames: ['stream-a', 'stream-b'],
+        HasMoreDeliveryStreams: false,
+      })
+
+      await expect(firehose!.statsFetcher()).resolves.toBe(2)
+      expect(firehoseApi.listDeliveryStreams).toHaveBeenCalledTimes(1)
+    })
+
+    it('firehose statsFetcher returns 0 when no delivery streams', async () => {
+      const firehose = SERVICE_CONFIGS.find(s => s.id === 'firehose')
+      vi.mocked(firehoseApi.listDeliveryStreams).mockResolvedValue({
+        DeliveryStreamNames: [],
+        HasMoreDeliveryStreams: false,
+      })
+
+      await expect(firehose!.statsFetcher()).resolves.toBe(0)
     })
 
     it('all enabled services have routes that resolve to named routes', () => {
@@ -315,6 +357,9 @@ describe('useServiceRegistry', () => {
       expect(stats.value.get('stepfunctions')?.status).toBe('healthy')
       expect(stats.value.get('cloudformation')?.count).toBe(1)
       expect(stats.value.get('cloudformation')?.status).toBe('healthy')
+      // Firehose should have count 1 (from mock)
+      expect(stats.value.get('firehose')?.count).toBe(1)
+      expect(stats.value.get('firehose')?.status).toBe('healthy')
     })
 
     it('quickStats reflects fetched stats', async () => {
@@ -349,6 +394,28 @@ describe('useServiceRegistry', () => {
       expect(stats.value.get('s3')?.status).toBe('error')
       expect(stats.value.get('s3')?.count).toBe(0)
       expect(stats.value.get('s3')?.loading).toBe(false)
+    })
+
+    it('firehose statsFetcher failure only marks firehose as error', async () => {
+      vi.mocked(firehoseApi.listDeliveryStreams).mockRejectedValue(new Error('Firehose error'))
+
+      const { fetchStats, stats, allServices, quickStats } = useServiceRegistry()
+
+      await fetchStats()
+
+      expect(stats.value.get('firehose')?.status).toBe('error')
+      expect(stats.value.get('firehose')?.count).toBe(0)
+      expect(stats.value.get('firehose')?.loading).toBe(false)
+      // Other services unaffected
+      expect(stats.value.get('s3')?.status).toBe('healthy')
+      expect(stats.value.get('s3')?.count).toBe(1)
+      expect(stats.value.get('kinesis')?.status).toBe('healthy')
+      const firehoseRow = allServices.value.find(s => s.id === 'firehose')
+      expect(firehoseRow?.status).toBe('error')
+      const firehoseStat = quickStats.value.find(s => s.serviceId === 'firehose')
+      expect(firehoseStat?.name).toBe('Firehose Delivery Streams')
+      expect(firehoseStat?.value).toBe(0)
+      expect(firehoseStat?.route).toBe('/services/firehose')
     })
 
     it('lastChecked is set after fetch', async () => {
