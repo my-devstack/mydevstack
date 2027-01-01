@@ -22,7 +22,7 @@ watch(() => props.open, (isOpen) => {
     queueName.value = ''
     isFifo.value = false
   }
-})
+}, { immediate: true })
 
 function handleCreate() {
   if (!queueName.value.trim()) return

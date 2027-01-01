@@ -32,7 +32,7 @@ const (
 // ServerInstructions is the cross-tool manual sent in the MCP initialize
 // response. It is intentionally concise and does not repeat per-tool
 // descriptions.
-const ServerInstructions = `MyDevStack is a local AWS emulator proxy that exposes AWS-like services as MCP tools. Tools are named <service>_<operation> (for example s3_list_buckets, cognito_cognito_list_users) across 27 services and 410 tools. Discover every operation, its JSON schema, description and annotations with tools/list; never assume a tool exists.
+const ServerInstructions = `MyDevStack is a local AWS emulator proxy that exposes AWS-like services as MCP tools. Tools are named <service>_<operation> (for example s3_list_buckets, cognito_cognito_list_users) across 28 services and 421 tools. Discover every operation, its JSON schema, description and annotations with tools/list; never assume a tool exists.
 
 Workflow and safety: prefer read/list/describe tools before create/update/delete; inspect readOnlyHint and destructiveHint annotations. Destructive tools delete or replace resources. When the server runs with READ_ONLY_MODE=true, mutating tools are blocked with a read-only error while read-only tools still work.
 

@@ -112,6 +112,9 @@ func TestProxyService_ServiceGetters(t *testing.T) {
 	if svc.Kinesis() != nil {
 		t.Error("Kinesis() should be nil before SetServices")
 	}
+	if svc.Firehose() != nil {
+		t.Error("Firehose() should be nil before SetServices")
+	}
 	if svc.RDS() != nil {
 		t.Error("RDS() should be nil before SetServices")
 	}

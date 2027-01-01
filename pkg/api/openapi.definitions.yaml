@@ -79,6 +79,8 @@ tags:
     description: Amazon Elastic Container Registry
   - name: ECS
     description: Amazon Elastic Container Service
+  - name: Firehose
+    description: Amazon Data Firehose
 
 services:
   - services/_management.yaml
@@ -109,6 +111,7 @@ services:
   - services/step-functions.yaml
   - services/apigateway.yaml
   - services/cloudfront.yaml
+  - services/firehose.yaml
 
 components:
   securitySchemes:

@@ -6,7 +6,7 @@ MyDevStack proxy exposes its AWS-emulator operations as **MCP (Model Context Pro
 
 | Setting | Default | Notes |
 |---|---|---|
-| `MCP_ENABLED` | `false` | Opt-in: set `MCP_ENABLED=true` (env) or `mcp.enabled: true` (config file) to start the MCP server; the HTTP proxy keeps running when disabled. |
+| `MCP_ENABLED` | `false` | Opt-in: set `MCP_ENABLED=1` (env) or `mcp.enabled: true` (config file) to start the MCP server; the HTTP proxy keeps running when disabled. |
 | `MCP_HOST` | `127.0.0.1:8082` | Single `host:port` string (no `MCP_PORT`). |
 | Endpoint path | `/mcp` | Full URL: `http://127.0.0.1:8082/mcp` (only when enabled). |
 
@@ -31,9 +31,9 @@ ports:
 
 ## Transport and client setup
 
-Transport: **Streamable HTTP** (JSON-RPC over HTTP POST with optional SSE responses), default MCP protocol via `github.com/mark3labs/mcp-go/mcp` + `server.NewStreamableHTTPServer`.
+Transport: **Streamable HTTP** (JSON-RPC over HTTP POST with optional SSE responses).
 
-Any MCP client that supports Streamable HTTP works (MCP Inspector, Claude Desktop with an `mcpServers` HTTP entry, or the mcp-go client). Example client configuration:
+Any MCP client that supports Streamable HTTP works (MCP Inspector, Claude Desktop with an `mcpServers` HTTP entry). Example client configuration:
 
 ```json
 {
@@ -46,24 +46,7 @@ Any MCP client that supports Streamable HTTP works (MCP Inspector, Claude Deskto
 }
 ```
 
-mcp-go client snippet:
-
-```go
-tr, err := transport.NewStreamableHTTP("http://127.0.0.1:8082/mcp")
-if err != nil { /* handle */ }
-c := client.NewClient(tr)
-if err := c.Start(ctx); err != nil { /* handle */ }
-initReq := mcp.InitializeRequest{}
-initReq.Params.ClientInfo = mcp.Implementation{Name: "my-client", Version: "1.0.0"}
-if _, err := c.Initialize(ctx, initReq); err != nil { /* handle */ }
-
-tools, err := c.ListTools(ctx, mcp.ListToolsRequest{})
-
-callReq := mcp.CallToolRequest{}
-callReq.Params.Name = "s3_list_buckets"
-callReq.Params.Arguments = map[string]any{}
-res, err := c.CallTool(ctx, callReq)
-```
+note: Some clients use the `"type": "remote"` instead `"type": "http"`
 
 Startup log line prints the endpoint: `MCP server: http://127.0.0.1:8082/mcp (Streamable HTTP)` and `MCP server listening on http://127.0.0.1:8082/mcp`.
 
@@ -71,7 +54,7 @@ Startup log line prints the endpoint: `MCP server: http://127.0.0.1:8082/mcp (St
 
 `ServerInstructions` in `pkg/proxy/internal/adapters/mcp/server.go` (passed via `WithInstructions`) is sent automatically as `InitializeResult.instructions`; the newer `server/discover` protocol also returns it in `DiscoverResult.instructions`. It is a concise cross-tool manual covering:
 
-- **Purpose and scale**: local AWS emulator proxy with 27 services / 410 tools.
+- **Purpose and scale**: local AWS emulator proxy with 28 services / 421 tools.
 - **Naming**: `<service>_<operation>` (for example `s3_list_buckets`, `cognito_cognito_list_users`).
 - **Discovery**: call MCP `tools/list` to get every operation, its JSON schema, description and annotations; never assume a tool exists. There is no separate `list_services` tool — discovery uses `tools/list` plus the per-service tables below.
 - **Workflow and safety**: prefer read/list/describe before create/update/delete; inspect `readOnlyHint` and `destructiveHint` annotations (`read` / `write` / `destructive` in the tables below). With `READ_ONLY_MODE=true`, mutating tools are blocked with a read-only tool error while read-only tools still work.
@@ -121,7 +104,8 @@ Registered services and prefixes:
 | ElastiCache | `elasticache_` | 12 |
 | ECR | `ecr_` | 11 |
 | OpenSearch | `opensearch_` | 10 |
-| **Total** | | **410** (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3) across 27 service registrations |
+| Firehose | `firehose_` | 11 |
+| **Total** | | **421** (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3 + 11 Firehose) across 28 service registrations |
 
 MCP `serverInfo.version` is **1.19.0**, aligned with the OpenAPI `info.version` and release version (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`).
 
@@ -155,7 +139,7 @@ All 4 DynamoDB Streams tools are read-only (`readOnlyHint: true`); the service h
 - **ECR tags and wildcards**: `ecr_list_tags_for_resource` and `ecr_update_tags` derive the resource ARN from `repositoryName` (`arn:aws:ecr:<region>:000000000000:repository/<name>`); `repositoryName` supports wildcard path semantics from the HTTP spec.
 - **Kinesis getRecords**: `kinesis_get_records` requires a `shardIterator` from `kinesis_get_shard_iterator` (or a previous `getRecords` call).
 - **OpenSearch tags**: `opensearch_list_tags`, `opensearch_add_tags`, `opensearch_remove_tags` take a resource `arn` (plus `tagList` / `tagKeys` where applicable), not a `domainName`.
-- **Batch 3 pagination arguments**: Cognito `nextToken`/`maxResults` (plus `limit`/`paginationToken` on `cognito_cognito_list_users`); SESv2 `nextToken`/`pageSize`; Kinesis `limit`/`exclusiveStartStreamName`/`maxResults`/`nextToken`; Lambda `marker`/`maxItems`; KMS `limit`/`marker`; ElastiCache `marker`/`maxRecords`; ECR `nextToken`/`maxResults`. Negative limits/max items are rejected with `invalid arguments`.
+- **Batch 3 pagination arguments**: Cognito `nextToken`/`maxResults` (plus `limit`/`paginationToken` on `cognito_cognito_list_users`); SESv2 `nextToken`/`pageSize`; Kinesis `limit`/`exclusiveStartStreamName`/`maxResults`/`nextToken`; Lambda `marker`/`maxItems`; KMS `limit`/`marker`; ElastiCache `marker`/`maxRecords`; ECR `nextToken`/`maxResults`; Firehose `limit`/`exclusiveStartDeliveryStreamName`/`exclusiveStartTagKey`. Negative limits/max items are rejected with `invalid arguments`.
 
 ### DynamoDB serialization
 
@@ -750,6 +734,22 @@ All `operationId` values from `pkg/api/services/s3.yaml` are exposed:
 | `opensearch_remove_tags` | destructive | Remove tag keys from an OpenSearch resource ARN. |
 | `opensearch_get_compatible_versions` | read | Get OpenSearch engine versions compatible with a domain. |
 
+## Firehose tools (11)
+
+| Tool | Access (read/write/destructive) | Purpose |
+|---|---|---|
+| `firehose_list_delivery_streams` | read | List delivery streams with optional type filter and pagination. |
+| `firehose_create_delivery_stream` | write | Create a delivery stream with an S3 destination, encryption and tags. |
+| `firehose_describe_delivery_stream` | read | Describe a delivery stream: status, destination, encryption and tags. |
+| `firehose_delete_delivery_stream` | destructive | Delete a delivery stream and discard buffered records. |
+| `firehose_update_destination` | write | Update the S3 destination of a delivery stream. |
+| `firehose_start_delivery_stream_encryption` | write | Enable server-side encryption for a delivery stream. |
+| `firehose_stop_delivery_stream_encryption` | write | Disable server-side encryption for a delivery stream. |
+| `firehose_list_tags_for_delivery_stream` | read | List tags for a delivery stream with optional pagination. |
+| `firehose_tag_delivery_stream` | write | Add or overwrite tags on a delivery stream. |
+| `firehose_untag_delivery_stream` | destructive | Remove tag keys from a delivery stream. |
+| `firehose_put_delivery_stream_record` | write | Write a single base64-encoded record to a delivery stream. |
+
 ## Binary outputs
 
 `s3_get_object` never returns raw object bytes. It returns object metadata plus a short-lived presigned GET URL:
@@ -773,7 +773,7 @@ Use `s3_head_object` for metadata only, or `s3_presign_get_object` for a URL wit
 
 ## Read-only mode
 
-When `READ_ONLY_MODE=true`, every mutating tool across all 27 services (including `s3_presign_put_object`, batch-2 writes/destructives such as `vpc_vpc_create_vpc`, `iam_delete_user`, `sqs_send_message`, `secretsmanager_put_secret_value`, `cloudwatchlogs_delete_log_group`, `cloudwatch_put_metric_alarm`, `stepfunctions_start_execution`, and batch-3 writes/destructives such as `cognito_admin_initiate_auth`, `cognito_delete_user_pool`, `lambda_invoke_function`, `kms_schedule_key_deletion`, `kinesis_create_stream`, `ecr_batch_delete_image`, `opensearch_remove_tags`, `sesv2_send_email`) is rejected before touching the emulator. Read-only tools still work.
+When `READ_ONLY_MODE=true`, every mutating tool across all 28 services (including `s3_presign_put_object`, batch-2 writes/destructives such as `vpc_vpc_create_vpc`, `iam_delete_user`, `sqs_send_message`, `secretsmanager_put_secret_value`, `cloudwatchlogs_delete_log_group`, `cloudwatch_put_metric_alarm`, `stepfunctions_start_execution`, batch-3 writes/destructives such as `cognito_admin_initiate_auth`, `cognito_delete_user_pool`, `lambda_invoke_function`, `kms_schedule_key_deletion`, `kinesis_create_stream`, `ecr_batch_delete_image`, `opensearch_remove_tags`, `sesv2_send_email`, and Firehose writes/destructives `firehose_put_delivery_stream_record`, `firehose_delete_delivery_stream`, `firehose_tag_delivery_stream`, `firehose_untag_delivery_stream`, `firehose_create_delivery_stream`, `firehose_update_destination`, `firehose_start_delivery_stream_encryption`, `firehose_stop_delivery_stream_encryption`) is rejected before touching the emulator. Read-only tools still work.
 
 Read-only denial is an MCP tool error result:
 
@@ -1128,6 +1128,6 @@ Arguments are camelCase JSON objects.
 - `pkg/proxy/internal/adapters/mcp/server.go` — Streamable HTTP server, lifecycle, tool registration, result rendering.
 - `pkg/proxy/internal/adapters/mcp/s3.go` — S3 typed schemas + annotations; delegates to `internal/mcp`.
 - `pkg/proxy/internal/application/app.go` — wiring into the existing errgroup; `RunMCP` shutdown pattern.
-- Flat per-service pattern: one `pkg/proxy/internal/mcp/<service>.go` (tool specs + handlers) and one `pkg/proxy/internal/adapters/mcp/<service>.go` (typed schemas) per service, no per-service subfolders; shared `service.go` / `server.go` stay generic. Batch 2 adds `vpc.go`, `iam.go`, `ec2.go`, `cloudfront.go`, `sqs.go`, `secretsmanager.go`, `cloudwatchlogs.go`, `cloudwatch.go`, `stepfunctions.go`; batch 3 adds `cognito.go`, `lambda.go`, `kms.go`, `elasticache.go`, `kinesis.go`, `ecr.go`, `opensearch.go`, `sesv2.go`, with matching adapter files.
-- `pkg/proxy/internal/application/mcp_registrations.go` holds the single `mcpServiceRegistrations` slice (27 entries, S3 first); `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` guard exact spec-to-tool parity and the 410-tool global total.
+- Flat per-service pattern: one `pkg/proxy/internal/mcp/<service>.go` (tool specs + handlers) and one `pkg/proxy/internal/adapters/mcp/<service>.go` (typed schemas) per service, no per-service subfolders; shared `service.go` / `server.go` stay generic. Batch 2 adds `vpc.go`, `iam.go`, `ec2.go`, `cloudfront.go`, `sqs.go`, `secretsmanager.go`, `cloudwatchlogs.go`, `cloudwatch.go`, `stepfunctions.go`; batch 3 adds `cognito.go`, `lambda.go`, `kms.go`, `elasticache.go`, `kinesis.go`, `ecr.go`, `opensearch.go`, `sesv2.go`, with matching adapter files; B-37 adds `firehose.go` in both packages.
+- `pkg/proxy/internal/application/mcp_registrations.go` holds the single `mcpServiceRegistrations` slice (28 entries, S3 first); `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` guard exact spec-to-tool parity and the 421-tool global total.
 - `pkg/proxy/internal/adapters/mcp/server.go` defines `ServerVersion = "1.19.0"` (MCP `serverInfo.version`), aligned with OpenAPI `info.version` and the release version.

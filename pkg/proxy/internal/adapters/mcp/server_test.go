@@ -276,7 +276,7 @@ func TestServerInstructions(t *testing.T) {
 	for _, want := range []string{
 		"tools/list",
 		"<service>_<operation>",
-		"27 services and 410 tools",
+		"28 services and 421 tools",
 		"readOnlyHint",
 		"destructiveHint",
 		"READ_ONLY_MODE=true",

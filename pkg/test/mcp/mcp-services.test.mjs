@@ -45,6 +45,7 @@ const SERVICE_COUNTS = {
   elasticache: 12,
   ecr: 11,
   opensearch: 10,
+  firehose: 11,
 }
 
 const BATCH2_SERVICES = [
@@ -107,6 +108,16 @@ const BATCH3_DESTRUCTIVE_COUNTS = {
   opensearch: 2,
 }
 
+const BATCH4_SERVICES = ['firehose']
+
+const BATCH4_READ_ONLY_COUNTS = {
+  firehose: 3,
+}
+
+const BATCH4_DESTRUCTIVE_COUNTS = {
+  firehose: 2,
+}
+
 const READS = [
   ['apigateway_get_apis', {}, (p) => p.Items],
   ['apigateway_get_rest_apis', {}, (p) => p.Items],
@@ -143,6 +154,8 @@ const BATCH3_READS = [
   ['opensearch_list_domain_names', {}, (p) => p.DomainNames],
 ]
 
+const BATCH4_READS = [['firehose_list_delivery_streams', {}, (p) => p.DeliveryStreamNames]]
+
 const READ_ONLY_HINTS = [
   'apigateway_get_apis',
   'apigateway_get_rest_apis',
@@ -156,6 +169,9 @@ const READ_ONLY_HINTS = [
   'ecs_list_clusters',
   ...BATCH2_READS.map(([name]) => name),
   ...BATCH3_READS.map(([name]) => name),
+  ...BATCH4_READS.map(([name]) => name),
+  'firehose_describe_delivery_stream',
+  'firehose_list_tags_for_delivery_stream',
 ]
 
 const WRITE_HINTS = [
@@ -195,6 +211,12 @@ const WRITE_HINTS = [
   'elasticache_create_cache_cluster',
   'ecr_create_repository',
   'opensearch_create_domain',
+  'firehose_create_delivery_stream',
+  'firehose_update_destination',
+  'firehose_start_delivery_stream_encryption',
+  'firehose_stop_delivery_stream_encryption',
+  'firehose_tag_delivery_stream',
+  'firehose_put_delivery_stream_record',
 ]
 
 const DESTRUCTIVE_HINTS = [
@@ -236,6 +258,8 @@ const DESTRUCTIVE_HINTS = [
   'ecr_batch_delete_image',
   'opensearch_delete_domain',
   'opensearch_remove_tags',
+  'firehose_delete_delivery_stream',
+  'firehose_untag_delivery_stream',
 ]
 
 class McpClient {
@@ -565,6 +589,17 @@ async function scanLeftovers(client) {
   )
   const opensearchDomains =
     (await client.call('opensearch_list_domain_names', {})).parsed?.DomainNames || []
+  const firehoseStreams = await collectAll(
+    client,
+    'firehose_list_delivery_streams',
+    { limit: 100 },
+    (p) => p.DeliveryStreamNames || [],
+    (p) => {
+      const streams = p.DeliveryStreamNames || []
+      return p.HasMoreDeliveryStreams === true && streams.length > 0 ? streams[streams.length - 1] : null
+    },
+    'exclusiveStartDeliveryStreamName',
+  )
   return {
     snsTopics: topics.map((t) => t.TopicArn).filter(matches),
     ssmParameters: params.map((p) => p.Name).filter(matches),
@@ -601,6 +636,7 @@ async function scanLeftovers(client) {
       .map((c) => c.CacheClusterId),
     ecrRepositories: ecrRepositories.filter((r) => matches(r.RepositoryName)).map((r) => r.RepositoryName),
     opensearchDomains: opensearchDomains.filter((d) => matches(d.DomainName)).map((d) => d.DomainName),
+    firehoseStreams: firehoseStreams.filter(matches),
   }
 }
 
@@ -656,6 +692,9 @@ async function purgeLeftovers(client) {
     await attempt('ecr_delete_repository', { repositoryName, force: true })
   }
   for (const domainName of l.opensearchDomains) await attempt('opensearch_delete_domain', { domainName })
+  for (const deliveryStreamName of l.firehoseStreams) {
+    await attempt('firehose_delete_delivery_stream', { deliveryStreamName, allowForceDelete: true })
+  }
 }
 
 async function assertNoLeftovers(client, timeoutMs = 5000) {
@@ -733,11 +772,11 @@ after(async () => {
   }
 })
 
-test('tools/list: 410 unique tools (123 batch 3) with per-service counts, schemas and annotations', { timeout: 15000 }, async () => {
+test('tools/list: 421 unique tools (123 batch 3 + 11 batch 4) with per-service counts, schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
   const names = tools.map((t) => t.name)
-  assert.equal(tools.length, 410, `expected 410 tools, got ${tools.length}`)
-  assert.equal(new Set(names).size, 410, 'tool names not unique')
+  assert.equal(tools.length, 421, `expected 421 tools, got ${tools.length}`)
+  assert.equal(new Set(names).size, 421, 'tool names not unique')
 
   for (const prefix of Object.keys(SERVICE_COUNTS)) {
     const count = names.filter((n) => n.startsWith(`${prefix}_`)).length
@@ -766,6 +805,19 @@ test('tools/list: 410 unique tools (123 batch 3) with per-service counts, schema
     assert.equal(
       group.filter((t) => t.annotations.destructiveHint).length,
       BATCH3_DESTRUCTIVE_COUNTS[prefix],
+      `${prefix} destructive count`,
+    )
+  }
+  for (const prefix of BATCH4_SERVICES) {
+    const group = tools.filter((t) => t.name.startsWith(`${prefix}_`))
+    assert.equal(
+      group.filter((t) => t.annotations.readOnlyHint).length,
+      BATCH4_READ_ONLY_COUNTS[prefix],
+      `${prefix} read-only count`,
+    )
+    assert.equal(
+      group.filter((t) => t.annotations.destructiveHint).length,
+      BATCH4_DESTRUCTIVE_COUNTS[prefix],
       `${prefix} destructive count`,
     )
   }
@@ -971,6 +1023,60 @@ test('tools/list: 410 unique tools (123 batch 3) with per-service counts, schema
   assert.equal(byName.ecr_update_tags.inputSchema.properties.tags.type, 'object')
   assert.equal(byName.ecr_update_tags.inputSchema.properties.tags.additionalProperties.type, 'string')
   assert.deepEqual(byName.opensearch_create_domain.inputSchema.required, ['domainName'])
+
+  // Batch 4 (firehose) schemas, required args and pagination passthrough
+  for (const name of [
+    'firehose_list_delivery_streams',
+    'firehose_create_delivery_stream',
+    'firehose_describe_delivery_stream',
+    'firehose_delete_delivery_stream',
+    'firehose_update_destination',
+    'firehose_start_delivery_stream_encryption',
+    'firehose_stop_delivery_stream_encryption',
+    'firehose_list_tags_for_delivery_stream',
+    'firehose_tag_delivery_stream',
+    'firehose_untag_delivery_stream',
+    'firehose_put_delivery_stream_record',
+  ]) {
+    assert.ok(byName[name], `missing batch-4 tool ${name}`)
+  }
+  assert.deepEqual(byName.firehose_list_delivery_streams.inputSchema.required ?? [], [])
+  assert.equal(byName.firehose_list_delivery_streams.inputSchema.properties.limit.type, 'number')
+  assert.equal(byName.firehose_list_delivery_streams.inputSchema.properties.deliveryStreamType.type, 'string')
+  assert.equal(
+    byName.firehose_list_delivery_streams.inputSchema.properties.exclusiveStartDeliveryStreamName.type,
+    'string',
+  )
+  assert.deepEqual(byName.firehose_create_delivery_stream.inputSchema.required, ['deliveryStreamName'])
+  assert.equal(byName.firehose_create_delivery_stream.inputSchema.properties.deliveryStreamName.type, 'string')
+  assert.equal(
+    byName.firehose_create_delivery_stream.inputSchema.properties.extendedS3DestinationConfiguration.type,
+    'object',
+  )
+  assert.deepEqual(byName.firehose_describe_delivery_stream.inputSchema.required, ['deliveryStreamName'])
+  assert.deepEqual(byName.firehose_delete_delivery_stream.inputSchema.required, ['deliveryStreamName'])
+  assert.deepEqual([...byName.firehose_update_destination.inputSchema.required].sort(), [
+    'currentDeliveryStreamVersionId',
+    'deliveryStreamName',
+    'destinationId',
+  ])
+  assert.deepEqual(byName.firehose_start_delivery_stream_encryption.inputSchema.required, ['deliveryStreamName'])
+  assert.deepEqual(byName.firehose_stop_delivery_stream_encryption.inputSchema.required, ['deliveryStreamName'])
+  assert.deepEqual(byName.firehose_list_tags_for_delivery_stream.inputSchema.required, ['deliveryStreamName'])
+  assert.equal(byName.firehose_list_tags_for_delivery_stream.inputSchema.properties.limit.type, 'number')
+  assert.deepEqual([...byName.firehose_tag_delivery_stream.inputSchema.required].sort(), [
+    'deliveryStreamName',
+    'tags',
+  ])
+  assert.deepEqual([...byName.firehose_untag_delivery_stream.inputSchema.required].sort(), [
+    'deliveryStreamName',
+    'tagKeys',
+  ])
+  assert.deepEqual([...byName.firehose_put_delivery_stream_record.inputSchema.required].sort(), [
+    'deliveryStreamName',
+    'record',
+  ])
+  assert.equal(byName.firehose_put_delivery_stream_record.inputSchema.properties.record.type, 'object')
 })
 
 test('representative reads work for all 9 covered services plus API Gateway V1 and V2', { timeout: 15000 }, async () => {
@@ -1066,7 +1172,7 @@ test('representative reads and validation work for all 8 batch-3 services', { ti
     [
       'kinesis_describe_stream',
       { streamName: 'test-mcp-b32-missing' },
-      'tool "kinesis_describe_stream": ResourceNotFoundException: Stream test-mcp-b32-missing not found',
+      /^tool "kinesis_describe_stream": ResourceNotFoundException: Stream test-mcp-b32-missing(?: under account \d+)? not found\.?$/,
     ],
     ['kms_decrypt', { ciphertextBlob: Buffer.from('x').toString('base64') }, 'tool "kms_decrypt": InvalidCiphertextException'],
     [
@@ -1083,7 +1189,11 @@ test('representative reads and validation work for all 8 batch-3 services', { ti
   for (const [name, args, expected] of upstreams) {
     const res = await main.call(name, args)
     assert.equal(res.isError, true, `${name} missing resource unexpectedly succeeded`)
-    assert.equal(res.text, expected)
+    if (expected instanceof RegExp) {
+      assert.match(res.text, expected)
+    } else {
+      assert.equal(res.text, expected)
+    }
     assert.equal(res.structured, undefined)
   }
 
@@ -1108,6 +1218,44 @@ test('representative reads and validation work for all 8 batch-3 services', { ti
     assert.equal(res.isError, false, `${name} failed: ${res.text}`)
     assert.ok(Array.isArray(pick(res.parsed)), `${name} not array: ${res.text}`)
   }
+})
+
+test('representative reads and validation work for firehose (batch 4)', { timeout: 15000 }, async () => {
+  for (const [name, args, pick] of BATCH4_READS) {
+    const res = await main.call(name, args)
+    assert.equal(res.isError, false, `${name} failed: ${res.text}`)
+    assert.ok(res.parsed && typeof res.parsed === 'object', `${name} not JSON: ${res.text}`)
+    assert.ok(Array.isArray(pick(res.parsed)), `${name} expected array in response: ${res.text}`)
+    assert.deepEqual(res.structured, res.parsed, `${name} structuredContent != text JSON`)
+  }
+
+  const missing = await main.call('firehose_describe_delivery_stream', {})
+  assert.equal(missing.isError, true)
+  assert.equal(
+    missing.text,
+    'tool "firehose_describe_delivery_stream": invalid arguments: deliveryStreamName is required',
+  )
+  assert.equal(missing.structured, undefined)
+
+  const missingVersion = await main.call('firehose_update_destination', { deliveryStreamName: 'x' })
+  assert.equal(missingVersion.isError, true)
+  assert.equal(
+    missingVersion.text,
+    'tool "firehose_update_destination": invalid arguments: currentDeliveryStreamVersionId is required',
+  )
+
+  const unknown = await main.call('firehose_list_delivery_streams', { bogus: 1 })
+  assert.equal(unknown.isError, true)
+  assert.equal(
+    unknown.text,
+    'tool "firehose_list_delivery_streams": invalid arguments: json: unknown field "bogus"',
+  )
+  assert.equal(unknown.structured, undefined)
+
+  const negative = await main.call('firehose_list_delivery_streams', { limit: -1 })
+  assert.equal(negative.isError, true, 'firehose_list_delivery_streams accepted negative limit')
+  assert.equal(negative.text, 'tool "firehose_list_delivery_streams": invalid arguments: limit must be positive')
+  assert.equal(negative.structured, undefined)
 })
 
 test('SNS topic lifecycle through MCP tools', { timeout: 15000 }, async () => {
@@ -2653,6 +2801,143 @@ test('OpenSearch domain lifecycle through MCP tools', { timeout: 15000 }, async 
   }
 })
 
+test('Firehose delivery stream lifecycle through MCP tools', { timeout: 20000 }, async () => {
+  const ts = Date.now()
+  const bucket = `${PREFIX}${ts}-fh-bucket`
+  const streamName = `${PREFIX}${ts}-fh`
+  const bucketArn = `arn:aws:s3:::${bucket}`
+  const roleArn = 'arn:aws:iam::000000000000:role/test-mcp-b32-firehose'
+  const prefix = `fh/${ts}/`
+  const recordData = Buffer.from(`b32-firehose-${ts}-PAYLOADMARKER`).toString('base64')
+  let streamCreated = false
+  let bucketCreated = false
+  try {
+    const mkBucket = await main.call('s3_create_bucket', { bucket })
+    assert.equal(mkBucket.isError, false, mkBucket.text)
+    bucketCreated = true
+
+    const create = await main.call('firehose_create_delivery_stream', {
+      deliveryStreamName: streamName,
+      deliveryStreamType: 'DirectPut',
+      extendedS3DestinationConfiguration: {
+        RoleARN: roleArn,
+        BucketARN: bucketArn,
+        Prefix: prefix,
+        BufferingHints: { SizeInMBs: 5, IntervalInSeconds: 300 },
+        CompressionFormat: 'UNCOMPRESSED',
+      },
+    })
+    assert.equal(create.isError, false, create.text)
+    assert.match(
+      create.parsed.DeliveryStreamARN,
+      new RegExp(`^arn:[^:]+:firehose:[^:]+:[0-9]{12}:deliverystream/${streamName}$`),
+    )
+    streamCreated = true
+
+    const list = await main.call('firehose_list_delivery_streams', { limit: 100 })
+    assert.equal(list.isError, false, list.text)
+    assert.ok(list.parsed.DeliveryStreamNames.includes(streamName), 'created stream missing from list')
+
+    const describe = await main.call('firehose_describe_delivery_stream', { deliveryStreamName: streamName })
+    assert.equal(describe.isError, false, describe.text)
+    const desc = describe.parsed.DeliveryStreamDescription
+    assert.equal(desc.DeliveryStreamName, streamName)
+    assert.equal(desc.DeliveryStreamStatus, 'ACTIVE')
+    assert.equal(desc.DeliveryStreamType, 'DirectPut')
+    assert.equal(typeof desc.VersionId, 'string')
+    assert.ok(desc.VersionId.length > 0, 'empty VersionId')
+    assert.equal(desc.Destinations.length, 1)
+    const destination = desc.Destinations[0]
+    assert.equal(typeof destination.DestinationId, 'string')
+    assert.ok(destination.DestinationId.length > 0, 'empty DestinationId')
+    const s3Dest = destination.ExtendedS3DestinationDescription
+    assert.equal(s3Dest.BucketARN, bucketArn)
+    assert.equal(s3Dest.RoleARN, roleArn)
+    assert.equal(s3Dest.Prefix, prefix)
+    assert.equal(s3Dest.CompressionFormat, 'UNCOMPRESSED')
+
+    const tag = await main.call('firehose_tag_delivery_stream', {
+      deliveryStreamName: streamName,
+      tags: [
+        { Key: 'team', Value: 'qa' },
+        { Key: 'env', Value: 'dev' },
+      ],
+    })
+    assert.equal(tag.isError, false, tag.text)
+
+    const tagUpdate = await main.call('firehose_tag_delivery_stream', {
+      deliveryStreamName: streamName,
+      tags: [{ Key: 'env', Value: 'prod' }],
+    })
+    assert.equal(tagUpdate.isError, false, tagUpdate.text)
+
+    const tags = await main.call('firehose_list_tags_for_delivery_stream', { deliveryStreamName: streamName })
+    assert.equal(tags.isError, false, tags.text)
+    const tagMap = Object.fromEntries((tags.parsed.Tags || []).map((t) => [t.Key, t.Value]))
+    assert.deepEqual(tagMap, { env: 'prod', team: 'qa' })
+
+    const untag = await main.call('firehose_untag_delivery_stream', {
+      deliveryStreamName: streamName,
+      tagKeys: ['team'],
+    })
+    assert.equal(untag.isError, false, untag.text)
+    const tagsAfter = await main.call('firehose_list_tags_for_delivery_stream', { deliveryStreamName: streamName })
+    assert.equal(tagsAfter.isError, false, tagsAfter.text)
+    const tagMapAfter = Object.fromEntries((tagsAfter.parsed.Tags || []).map((t) => [t.Key, t.Value]))
+    assert.deepEqual(tagMapAfter, { env: 'prod' })
+
+    const put = await main.call('firehose_put_delivery_stream_record', {
+      deliveryStreamName: streamName,
+      record: { Data: recordData },
+    })
+    assert.equal(put.isError, false, put.text)
+    assert.equal(typeof put.parsed.RecordId, 'string')
+    assert.ok(put.parsed.RecordId.length > 0, 'empty RecordId')
+
+    const updated = await main.call('firehose_update_destination', {
+      deliveryStreamName: streamName,
+      currentDeliveryStreamVersionId: desc.VersionId,
+      destinationId: destination.DestinationId,
+      extendedS3DestinationUpdate: { Prefix: `${prefix}updated/` },
+    })
+    assert.equal(updated.isError, false, updated.text)
+    const afterUpdate = await main.call('firehose_describe_delivery_stream', { deliveryStreamName: streamName })
+    assert.equal(afterUpdate.isError, false, afterUpdate.text)
+    assert.equal(
+      afterUpdate.parsed.DeliveryStreamDescription.Destinations[0].ExtendedS3DestinationDescription.Prefix,
+      `${prefix}updated/`,
+    )
+
+    const startEnc = await main.call('firehose_start_delivery_stream_encryption', {
+      deliveryStreamName: streamName,
+    })
+    assert.equal(startEnc.isError, false, startEnc.text)
+    const stopEnc = await main.call('firehose_stop_delivery_stream_encryption', {
+      deliveryStreamName: streamName,
+    })
+    assert.equal(stopEnc.isError, false, stopEnc.text)
+
+    const del = await main.call('firehose_delete_delivery_stream', { deliveryStreamName: streamName })
+    assert.equal(del.isError, false, del.text)
+    streamCreated = false
+
+    const after = await main.call('firehose_describe_delivery_stream', { deliveryStreamName: streamName })
+    assert.equal(after.isError, true, 'deleted stream still describable')
+    const listAfter = await main.call('firehose_list_delivery_streams', { limit: 100 })
+    assert.equal(listAfter.isError, false, listAfter.text)
+    assert.equal(listAfter.parsed.DeliveryStreamNames.includes(streamName), false, 'stream still listed')
+  } finally {
+    if (streamCreated) {
+      await main
+        .call('firehose_delete_delivery_stream', { deliveryStreamName: streamName, allowForceDelete: true })
+        .catch(() => {})
+    }
+    if (bucketCreated) {
+      await main.call('s3_delete_bucket', { bucket }).catch(() => {})
+    }
+  }
+})
+
 test('pagination arguments are accepted and invalid token returns MCP error', { timeout: 15000 }, async () => {
   const calls = [
     ['apigateway_get_apis', { maxResults: 10 }, (p) => p.Items],
@@ -2783,6 +3068,13 @@ test('READ_ONLY_MODE=true blocks all covered mutating services with exact error 
     ['ecr_delete_repository', { repositoryName: 'x' }],
     ['opensearch_create_domain', { domainName: `${roName}-os` }],
     ['opensearch_delete_domain', { domainName: 'x' }],
+    ['firehose_create_delivery_stream', { deliveryStreamName: `${roName}-fh` }],
+    ['firehose_delete_delivery_stream', { deliveryStreamName: `${roName}-fh` }],
+    ['firehose_untag_delivery_stream', { deliveryStreamName: `${roName}-fh`, tagKeys: ['k'] }],
+    [
+      'firehose_put_delivery_stream_record',
+      { deliveryStreamName: `${roName}-fh`, record: { Data: Buffer.from('x').toString('base64') } },
+    ],
   ]
   for (const [name, args] of denials) {
     const res = await ro.call(name, args)

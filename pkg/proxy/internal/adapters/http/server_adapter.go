@@ -1680,3 +1680,49 @@ func (a *serverAdapter) VpcDisassociateRouteTable(w http.ResponseWriter, r *http
 func (a *serverAdapter) VpcReleaseElasticIp(w http.ResponseWriter, r *http.Request, allocationId string) {
 	a.h.releaseElasticIp(w, r)
 }
+
+// Firehose (generated ServerInterface methods)
+
+func (a *serverAdapter) CreateDeliveryStream(w http.ResponseWriter, r *http.Request) {
+	a.h.createDeliveryStream(w, r)
+}
+
+func (a *serverAdapter) DeleteDeliveryStream(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.deleteDeliveryStream(w, r)
+}
+
+func (a *serverAdapter) DescribeDeliveryStream(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.describeDeliveryStream(w, r)
+}
+
+func (a *serverAdapter) ListDeliveryStreams(w http.ResponseWriter, r *http.Request, params apiv1.ListDeliveryStreamsParams) {
+	a.h.listDeliveryStreams(w, r)
+}
+
+func (a *serverAdapter) ListTagsForDeliveryStream(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath, params apiv1.ListTagsForDeliveryStreamParams) {
+	a.h.listTagsForDeliveryStream(w, r)
+}
+
+func (a *serverAdapter) PutDeliveryStreamRecord(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.putDeliveryStreamRecord(w, r)
+}
+
+func (a *serverAdapter) StartDeliveryStreamEncryption(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.startDeliveryStreamEncryption(w, r)
+}
+
+func (a *serverAdapter) StopDeliveryStreamEncryption(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.stopDeliveryStreamEncryption(w, r)
+}
+
+func (a *serverAdapter) TagDeliveryStream(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.tagDeliveryStream(w, r)
+}
+
+func (a *serverAdapter) UntagDeliveryStream(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath, params apiv1.UntagDeliveryStreamParams) {
+	a.h.untagDeliveryStream(w, r)
+}
+
+func (a *serverAdapter) UpdateDestination(w http.ResponseWriter, r *http.Request, streamName apiv1.StreamNamePath) {
+	a.h.updateDestination(w, r)
+}

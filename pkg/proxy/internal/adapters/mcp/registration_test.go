@@ -10,8 +10,8 @@ import (
 )
 
 // TestGlobalToolRegistration_AllServices registers the 27 S3 tools plus all
-// 383 service tools into one registry/server and asserts the total count and
-// global name uniqueness (410 tools, no collisions).
+// 394 service tools into one registry/server and asserts the total count and
+// global name uniqueness (421 tools, no collisions).
 func TestGlobalToolRegistration_AllServices(t *testing.T) {
 	registry := mcpservice.NewRegistry(false)
 	proxy := mockports.NewProxyService(t)
@@ -48,6 +48,7 @@ func TestGlobalToolRegistration_AllServices(t *testing.T) {
 		{"ECR", mcpservice.RegisterECR, RegisterECRTools},
 		{"OpenSearch", mcpservice.RegisterOpenSearch, RegisterOpenSearchTools},
 		{"SESv2", mcpservice.RegisterSESv2, RegisterSESv2Tools},
+		{"Firehose", mcpservice.RegisterFirehose, RegisterFirehoseTools},
 	}
 	for _, reg := range registrations {
 		require.NoError(t, reg.register(registry, proxy), "register %s MCP tools", reg.name)
@@ -58,7 +59,7 @@ func TestGlobalToolRegistration_AllServices(t *testing.T) {
 		require.NoError(t, reg.adapter(srv), "register %s MCP adapter tools", reg.name)
 	}
 
-	const wantTotal = 410 // 27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3
+	const wantTotal = 421 // 27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3 + 11 Firehose
 	names := srv.ToolNames()
 	require.Len(t, names, wantTotal)
 
