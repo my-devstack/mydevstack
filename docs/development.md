@@ -118,7 +118,9 @@ make dist        # Vue dist only
 | E2E (Playwright) | `make test-e2e` | **Yes** (`:4566`) | Needs proxy on `:8081` + UI on `:3000` + emulator on `:4566`. |
 | E2E single spec | `cd pkg/test && pnpm exec playwright test e2e/services/s3.spec.ts` | Yes | |
 | E2E single test | `cd pkg/test && pnpm exec playwright test e2e/services/s3.spec.ts -g "create bucket"` | Yes | |
-| MCP smoke | `cd pkg/test && pnpm run test:mcp` | **Yes** (`:4566`) | Automated MCP Streamable HTTP smoke; `MCP_ENABLED=true` internal; 410 tools / 27 services; run twice from clean emulator. See [`mcp.md`](./mcp.md). |
+| MCP smoke | `cd pkg/test && pnpm run test:mcp` | **Yes** (`:4566`) | Automated MCP Streamable HTTP smoke; `MCP_ENABLED=true` internal; 421 tools / 28 services; run twice from clean emulator. See [`mcp.md`](./mcp.md). |
+
+Floci in CI and `examples/docker-compose/docker-compose-floci.yml` sets `FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1` so Firehose records flush to S3 immediately for E2E (local dev / CI only); see [Troubleshooting](./troubleshooting.md).
 
 E2E tests live in `pkg/test`. They import from `./fixtures.js` (not `@playwright/test`) and use hash routing (`/#/services/<service>`). `PROXY_URL` overrides the default `http://localhost:8081`.
 

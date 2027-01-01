@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Firehose (Amazon Data Firehose)** (B-34–B-40) — OpenAPI contract (`pkg/api/services/firehose.yaml`) + generated API bundle and `v1.go`; AWS adapter and `FirehosePort` with delivery stream create/describe/list/delete, destination update, encryption start/stop, single-record put, and tag operations; HTTP handlers wired via generated `ServerInterface` (11 `/firehose` routes)
+- **MCP Firehose tools** (B-37) — 11 `firehose_` tools with typed schemas, annotations, read-only guard, coverage/registration guards, and `docs/mcp.md` tool table; total **421 tools across 28 service registrations**
+- **Firehose UI** (B-38–B-39) — Vue API client, composable, delivery stream list/detail/create components with Storybook stories, unit + integration tests, and `/#/services/firehose` view
+- **Firehose local-dev docs, Compose + CI flush env** (B-40) — `FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1` in Floci Compose stack, CI E2E, and Docker examples; flushing/buffering guidance in `docs/getting-started.md` and `docs/troubleshooting.md`; stale tool/service counts updated to 421 / 28
+
 ## [1.19.0] - 2026-12-25
 
 ### Added

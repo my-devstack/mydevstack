@@ -138,7 +138,7 @@ Automated MCP Streamable HTTP smoke tests need Floci/LocalStack running on `:456
 cd pkg/test && pnpm run test:mcp
 ```
 
-Run twice from a clean emulator state. Covers 410 tools across 27 services, plus one read and one mutating call per service; keep project coverage >= 90%. See [`docs/mcp.md`](./docs/mcp.md).
+Run twice from a clean emulator state. Covers 421 tools across 28 services, plus one read and one mutating call per service; keep project coverage >= 90%. See [`docs/mcp.md`](./docs/mcp.md).
 
 ### OpenAPI endpoint workflow (backend changes)
 

@@ -51,6 +51,8 @@ services:
       FLOCI_SERVICES_ECR_ENABLED: "true"
       FLOCI_SERVICES_CLOUDFRONT_DOMAIN_SUFFIX: cloudfront.localhost.floci.io
       FLOCI_SERVICES_S3_GLOBAL_BUCKET_NAMESPACE: "true"
+      # Local dev: flush Firehose records to S3 immediately (1 record per flush)
+      FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT: "1"
     networks:
       - mydevstack-network
     restart: unless-stopped

@@ -9,6 +9,7 @@ import { listUsers } from '@/api/services/iam'
 import { describeDBInstances as fetchRDSInstances } from '@/api/services/rds'
 import { getRestApis as fetchAPIGatewayRestApis } from '@/api/services/api-gateway'
 import { listStreams as fetchKinesisStreams } from '@/api/services/kinesis'
+import { listDeliveryStreams as fetchFirehoseStreams } from '@/api/services/firehose'
 import { listClustersV2 as fetchMSKClusters } from '@/api/services/msk'
 import { listKeys as fetchKMSKeys } from '@/api/services/kms'
 import { listSecrets as fetchSecrets } from '@/api/services/secrets-manager'
@@ -198,6 +199,20 @@ const SERVICE_CONFIGS: ServiceConfig[] = [
     statsFetcher: async () => {
       const result = await fetchKinesisStreams()
       return result.StreamNames?.length || 0
+    },
+    enabled: true,
+  },
+  {
+    id: 'firehose',
+    name: 'Firehose Delivery Streams',
+    category: 'analytics',
+    icon: 'WaveformIcon',
+    route: '/services/firehose',
+    color: SERVICE_COLORS.firehose.text,
+    bgColor: SERVICE_COLORS.firehose.bg,
+    statsFetcher: async () => {
+      const result = await fetchFirehoseStreams()
+      return result.DeliveryStreamNames?.length || 0
     },
     enabled: true,
   },

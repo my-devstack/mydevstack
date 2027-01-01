@@ -200,6 +200,7 @@ jobs:
 
       - name: Start Floci
         run: |
+          # FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1 flushes Firehose records to S3 immediately (CI/local dev only)
           docker run -d --name floci -p 4566:4566 \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -e FLOCI_SERVICES_OPENSEARCH_MOCK=true \
@@ -209,6 +210,7 @@ jobs:
             -e FLOCI_SERVICES_ECR_ENABLED=true \
             -e FLOCI_SERVICES_CLOUDFRONT_DOMAIN_SUFFIX=cloudfront.localhost.floci.io \
             -e FLOCI_SERVICES_S3_GLOBAL_BUCKET_NAMESPACE=true \
+            -e FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1 \
             floci/floci:latest
           sleep 5
           for i in {1..30}; do
