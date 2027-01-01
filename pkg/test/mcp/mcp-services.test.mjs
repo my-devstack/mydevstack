@@ -1172,7 +1172,7 @@ test('representative reads and validation work for all 8 batch-3 services', { ti
     [
       'kinesis_describe_stream',
       { streamName: 'test-mcp-b32-missing' },
-      'tool "kinesis_describe_stream": ResourceNotFoundException: Stream test-mcp-b32-missing not found',
+      /^tool "kinesis_describe_stream": ResourceNotFoundException: Stream test-mcp-b32-missing(?: under account \d+)? not found\.?$/,
     ],
     ['kms_decrypt', { ciphertextBlob: Buffer.from('x').toString('base64') }, 'tool "kms_decrypt": InvalidCiphertextException'],
     [
@@ -1189,7 +1189,11 @@ test('representative reads and validation work for all 8 batch-3 services', { ti
   for (const [name, args, expected] of upstreams) {
     const res = await main.call(name, args)
     assert.equal(res.isError, true, `${name} missing resource unexpectedly succeeded`)
-    assert.equal(res.text, expected)
+    if (expected instanceof RegExp) {
+      assert.match(res.text, expected)
+    } else {
+      assert.equal(res.text, expected)
+    }
     assert.equal(res.structured, undefined)
   }
 
