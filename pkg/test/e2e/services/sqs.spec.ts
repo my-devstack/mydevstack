@@ -43,7 +43,11 @@ async function createQueue(page: any, queueName: string, fifo = false) {
     { timeout: 20000 }
   )
   await createButton.click()
-  await created
+  const response = await created
+  expect(
+    response.ok(),
+    `POST /sqs/queues failed: ${response.status()} ${await response.text().catch(() => '')}`
+  ).toBe(true)
 
   await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 20000 })
 

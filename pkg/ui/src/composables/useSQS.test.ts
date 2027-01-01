@@ -89,7 +89,7 @@ describe('useSQS', () => {
     
     await createQueue('test-queue', true)
     
-    expect(sqsApi.createQueue).toHaveBeenCalledWith('test-queue.fifo', { Attributes: { QueueFifoQueue: 'true' } })
+    expect(sqsApi.createQueue).toHaveBeenCalledWith('test-queue.fifo', { Attributes: { FifoQueue: 'true' } })
     expect(sqsApi.listQueues).toHaveBeenCalled()
   })
 

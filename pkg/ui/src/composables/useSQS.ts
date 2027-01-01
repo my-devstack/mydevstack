@@ -46,7 +46,7 @@ export function useSQS() {
 
   async function createQueue(name: string, isFifo: boolean) {
     const queueName = isFifo && !name.endsWith('.fifo') ? `${name}.fifo` : name
-    await sqsApi.createQueue(queueName, isFifo ? { Attributes: { QueueFifoQueue: 'true' } } : undefined)
+    await sqsApi.createQueue(queueName, isFifo ? { Attributes: { FifoQueue: 'true' } } : undefined)
     toast.success(`Queue "${name}" created successfully`)
     await loadQueues()
   }
