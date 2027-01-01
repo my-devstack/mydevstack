@@ -30,6 +30,7 @@ export const SERVICE_COLORS: Record<string, { text: string; bg: string }> = {
   rds: { text: 'text-pink-500', bg: 'bg-pink-500' },
   apigateway: { text: 'text-indigo-500', bg: 'bg-indigo-500' },
   kinesis: { text: 'text-teal-500', bg: 'bg-teal-500' },
+  firehose: { text: 'text-orange-500', bg: 'bg-orange-500' },
   kms: { text: 'text-amber-500', bg: 'bg-amber-500' },
   secretsmanager: { text: 'text-rose-500', bg: 'bg-rose-500' },
   elasticache: { text: 'text-violet-500', bg: 'bg-violet-500' },

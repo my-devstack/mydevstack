@@ -16,6 +16,7 @@ describe('Router', () => {
     'SecretsManager',
     'APIGateway',
     'Kinesis',
+    'Firehose',
     'CloudFormation',
     'SSM',
     'ElastiCache',

@@ -95,6 +95,7 @@ const services: Service[] = [
   { name: 'Secrets', path: '/services/secrets-manager', icon: 'secrets', color: 'service-secretsmanager' },
   { name: 'API Gateway', path: '/services/api-gateway', icon: 'apigateway', color: 'service-apigateway' },
   { name: 'Kinesis', path: '/services/kinesis', icon: 'kinesis', color: 'service-kinesis' },
+  { name: 'Firehose', path: '/services/firehose', icon: 'firehose', color: 'service-firehose' },
   { name: 'CloudFormation', path: '/services/cloudformation', icon: 'cloudformation', color: 'service-cloudformation' },
   { name: 'CloudWatch', path: '/services/cloudwatch', icon: 'cloudwatch', color: 'service-cloudwatch' },
   { name: 'SSM', path: '/services/ssm', icon: 'ssm', color: 'service-ssm' },
@@ -449,6 +450,26 @@ onUnmounted(() => {
                 stroke-linejoin="round"
                 stroke-width="2"
                 d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h1.5C5.496 19.5 6 18.996 6 18.375m-3.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125m1.125-1.125v-1.5c0-.621.504-1.125 1.125-1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M18 5.625v5.25m0-5.25c0 .621.504 1.125 1.125 1.125M18 5.625c0-.621.504-1.125 1.125-1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M6 5.625v5.25m0-5.25c0 .621.504 1.125 1.125 1.125M6 5.625C6 5.004 5.496 4.5 4.875 4.5m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M4.875 8.25C5.496 8.25 6 8.754 6 9.375v1.5m0-5.25v5.25m0-5.25C6 5.004 5.496 4.5 4.875 4.5m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125"
+              />
+            </svg>
+            <svg
+              v-else-if="service.icon === 'firehose'"
+              class="w-5 h-5 flex-shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M15.362 5.214A8.252 8.252 0 0112 21 8.25 8.25 0 016.038 7.048 8.287 8.287 0 009 9.6a8.983 8.983 0 013.361-6.867 8.21 8.21 0 003 2.48z"
+              />
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M12 18a3.75 3.75 0 00.495-7.467 5.99 5.99 0 00-1.925 3.546 5.974 5.974 0 01-2.133-1A3.75 3.75 0 0012 18z"
               />
             </svg>
             <svg
