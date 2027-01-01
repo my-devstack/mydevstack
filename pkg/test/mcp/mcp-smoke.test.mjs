@@ -69,7 +69,7 @@ function assertServerInstructions(result) {
   assert.ok(instructions.length < 1500, `instructions too long: ${instructions.length} chars`)
   for (const needle of [
     '<service>_<operation>',
-    '27 services and 410 tools',
+    '28 services and 421 tools',
     'tools/list',
     'readOnlyHint',
     'destructiveHint',
@@ -302,10 +302,10 @@ test('initialize exposes serverInfo.version 1.19.0 and server instructions', { t
   assertServerInstructions(info)
 })
 
-test('initialize + tools/list: 410 unique tools (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3) with typed schemas and annotations', { timeout: 15000 }, async () => {
+test('initialize + tools/list: 421 unique tools (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3 + 11 firehose) with typed schemas and annotations', { timeout: 15000 }, async () => {
   const tools = await main.listTools()
-  assert.equal(tools.length, 410, `expected 410 tools, got ${tools.length}`)
-  assert.equal(new Set(tools.map((t) => t.name)).size, 410, 'tool names not unique')
+  assert.equal(tools.length, 421, `expected 421 tools, got ${tools.length}`)
+  assert.equal(new Set(tools.map((t) => t.name)).size, 421, 'tool names not unique')
   const batch2Prefixes = [
     'vpc',
     'iam',

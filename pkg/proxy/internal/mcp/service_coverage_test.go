@@ -45,13 +45,14 @@ var serviceSpecs = []struct {
 	{"elasticache", "elasticache.yaml", 12},
 	{"ecr", "ecr.yaml", 11},
 	{"opensearch", "opensearch.yaml", 10},
+	{"firehose", "firehose.yaml", 11},
 }
 
 // batch2ServiceSpecs are the B-31 service specs (exact batch total 135).
 var batch2ServiceSpecs = serviceSpecs[9:18]
 
 // batch3ServiceSpecs are the B-32 service specs (exact batch total 123).
-var batch3ServiceSpecs = serviceSpecs[18:]
+var batch3ServiceSpecs = serviceSpecs[18:26]
 
 func operationIDsFromSpec(t *testing.T, path string) []string {
 	t.Helper()
@@ -116,6 +117,7 @@ func TestServiceCoverage_AllSpecsMatch(t *testing.T) {
 	require.NoError(t, RegisterElastiCache(registry, proxy))
 	require.NoError(t, RegisterECR(registry, proxy))
 	require.NoError(t, RegisterOpenSearch(registry, proxy))
+	require.NoError(t, RegisterFirehose(registry, proxy))
 
 	tools := registry.Tools()
 	byName := make(map[string]ToolSpec, len(tools))
@@ -147,8 +149,8 @@ func TestServiceCoverage_AllSpecsMatch(t *testing.T) {
 		}
 	}
 
-	if total != 383 {
-		t.Fatalf("total spec tools = %d, want 383 (125 batch 1 + 135 batch 2 + 123 batch 3)", total)
+	if total != 394 {
+		t.Fatalf("total spec tools = %d, want 394 (125 batch 1 + 135 batch 2 + 123 batch 3 + 11 Firehose B-37)", total)
 	}
 	if len(tools) != total {
 		t.Fatalf("registered tools = %d, want %d", len(tools), total)
@@ -192,12 +194,13 @@ func TestGlobalToolUniquenessWithS3(t *testing.T) {
 		RegisterElastiCache,
 		RegisterECR,
 		RegisterOpenSearch,
+		RegisterFirehose,
 	} {
 		require.NoError(t, register(registry, proxy))
 	}
 
 	tools := registry.Tools()
-	const wantTotal = 410 // 27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3
+	const wantTotal = 421 // 27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3 + 11 Firehose
 	if len(tools) != wantTotal {
 		t.Fatalf("registered tools = %d, want %d", len(tools), wantTotal)
 	}

@@ -42,6 +42,7 @@ type ProxyService struct {
 	ecs             ports.ECSPort
 	ecr             ports.ECRPort
 	cloudfront      ports.CloudFrontPort
+	firehose        ports.FirehosePort
 	mu              sync.RWMutex
 	ctx             context.Context
 }
@@ -120,6 +121,7 @@ func (s *ProxyService) SetServices() error {
 	s.ecs = awsadapter.NewECSAdapter(awsCfg, s.cfg.AWS.Endpoint)
 	s.ecr = awsadapter.NewECRAdapter(awsCfg, s.cfg.AWS.Endpoint)
 	s.cloudfront = awsadapter.NewCloudFrontAdapter(awsCfg, s.cfg.AWS.Endpoint)
+	s.firehose = awsadapter.NewFirehoseAdapter(awsCfg, s.cfg.AWS.Endpoint)
 	return nil
 }
 
@@ -233,4 +235,8 @@ func (s *ProxyService) ECR() ports.ECRPort {
 
 func (s *ProxyService) CloudFront() ports.CloudFrontPort {
 	return s.cloudfront
+}
+
+func (s *ProxyService) Firehose() ports.FirehosePort {
+	return s.firehose
 }

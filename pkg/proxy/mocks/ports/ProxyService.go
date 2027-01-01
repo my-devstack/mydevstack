@@ -690,6 +690,52 @@ func (_c *ProxyService_ElastiCache_Call) RunAndReturn(run func() ports.ElastiCac
 	return _c
 }
 
+// Firehose provides a mock function for the type ProxyService
+func (_mock *ProxyService) Firehose() ports.FirehosePort {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Firehose")
+	}
+
+	var r0 ports.FirehosePort
+	if returnFunc, ok := ret.Get(0).(func() ports.FirehosePort); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(ports.FirehosePort)
+		}
+	}
+	return r0
+}
+
+// ProxyService_Firehose_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Firehose'
+type ProxyService_Firehose_Call struct {
+	*mock.Call
+}
+
+// Firehose is a helper method to define mock.On call
+func (_e *ProxyService_Expecter) Firehose() *ProxyService_Firehose_Call {
+	return &ProxyService_Firehose_Call{Call: _e.mock.On("Firehose")}
+}
+
+func (_c *ProxyService_Firehose_Call) Run(run func()) *ProxyService_Firehose_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *ProxyService_Firehose_Call) Return(firehosePort ports.FirehosePort) *ProxyService_Firehose_Call {
+	_c.Call.Return(firehosePort)
+	return _c
+}
+
+func (_c *ProxyService_Firehose_Call) RunAndReturn(run func() ports.FirehosePort) *ProxyService_Firehose_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IAM provides a mock function for the type ProxyService
 func (_mock *ProxyService) IAM() ports.IAMPort {
 	ret := _mock.Called()

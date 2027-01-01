@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ecr"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	"github.com/aws/aws-sdk-go-v2/service/elasticache"
+	"github.com/aws/aws-sdk-go-v2/service/firehose"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
@@ -596,4 +597,19 @@ type CloudFrontClientPort interface {
 	CreateOriginAccessControl(ctx context.Context, input *cloudfront.CreateOriginAccessControlInput, opts ...func(*cloudfront.Options)) (*cloudfront.CreateOriginAccessControlOutput, error)
 	GetOriginAccessControl(ctx context.Context, input *cloudfront.GetOriginAccessControlInput, opts ...func(*cloudfront.Options)) (*cloudfront.GetOriginAccessControlOutput, error)
 	DeleteOriginAccessControl(ctx context.Context, input *cloudfront.DeleteOriginAccessControlInput, opts ...func(*cloudfront.Options)) (*cloudfront.DeleteOriginAccessControlOutput, error)
+}
+
+// FirehoseClientPort defines the interface for the AWS Data Firehose client
+type FirehoseClientPort interface {
+	CreateDeliveryStream(ctx context.Context, input *firehose.CreateDeliveryStreamInput, opts ...func(*firehose.Options)) (*firehose.CreateDeliveryStreamOutput, error)
+	DescribeDeliveryStream(ctx context.Context, input *firehose.DescribeDeliveryStreamInput, opts ...func(*firehose.Options)) (*firehose.DescribeDeliveryStreamOutput, error)
+	ListDeliveryStreams(ctx context.Context, input *firehose.ListDeliveryStreamsInput, opts ...func(*firehose.Options)) (*firehose.ListDeliveryStreamsOutput, error)
+	DeleteDeliveryStream(ctx context.Context, input *firehose.DeleteDeliveryStreamInput, opts ...func(*firehose.Options)) (*firehose.DeleteDeliveryStreamOutput, error)
+	UpdateDestination(ctx context.Context, input *firehose.UpdateDestinationInput, opts ...func(*firehose.Options)) (*firehose.UpdateDestinationOutput, error)
+	StartDeliveryStreamEncryption(ctx context.Context, input *firehose.StartDeliveryStreamEncryptionInput, opts ...func(*firehose.Options)) (*firehose.StartDeliveryStreamEncryptionOutput, error)
+	StopDeliveryStreamEncryption(ctx context.Context, input *firehose.StopDeliveryStreamEncryptionInput, opts ...func(*firehose.Options)) (*firehose.StopDeliveryStreamEncryptionOutput, error)
+	PutRecord(ctx context.Context, input *firehose.PutRecordInput, opts ...func(*firehose.Options)) (*firehose.PutRecordOutput, error)
+	TagDeliveryStream(ctx context.Context, input *firehose.TagDeliveryStreamInput, opts ...func(*firehose.Options)) (*firehose.TagDeliveryStreamOutput, error)
+	UntagDeliveryStream(ctx context.Context, input *firehose.UntagDeliveryStreamInput, opts ...func(*firehose.Options)) (*firehose.UntagDeliveryStreamOutput, error)
+	ListTagsForDeliveryStream(ctx context.Context, input *firehose.ListTagsForDeliveryStreamInput, opts ...func(*firehose.Options)) (*firehose.ListTagsForDeliveryStreamOutput, error)
 }

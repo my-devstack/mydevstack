@@ -1087,6 +1087,21 @@ components:
         KafkaVersion:
           type: string
       type: object
+    BufferingHints:
+      properties:
+        IntervalInSeconds:
+          description: Buffer interval in seconds before delivery (default 300)
+          format: int32
+          maximum: 900
+          minimum: 0
+          type: integer
+        SizeInMBs:
+          description: Buffer size in MBs before delivery (default 5)
+          format: int32
+          maximum: 128
+          minimum: 1
+          type: integer
+      type: object
     BulkEmailEntry:
       properties:
         Destination:
@@ -1170,6 +1185,15 @@ components:
             - Failed
           type: string
         Message:
+          type: string
+      type: object
+    CloudWatchLoggingOptions:
+      properties:
+        Enabled:
+          type: boolean
+        LogGroupName:
+          type: string
+        LogStreamName:
           type: string
       type: object
     ClusterConfig:
@@ -1283,6 +1307,15 @@ components:
             type: string
           type: array
       type: object
+    CompressionFormat:
+      description: Compression applied to the delivered S3 object
+      enum:
+        - UNCOMPRESSED
+        - GZIP
+        - ZIP
+        - Snappy
+        - HADOOP_SNAPPY
+      type: string
     ConsumedCapacity:
       properties:
         CapacityUnits:
@@ -1520,6 +1553,33 @@ components:
             - MAINTENANCE
             - REBOOTING_BROKER
             - UPDATING
+          type: string
+      type: object
+    CreateDeliveryStreamInput:
+      properties:
+        DeliveryStreamEncryptionConfigurationInput:
+          $ref: '#/components/schemas/DeliveryStreamEncryptionConfigurationInput'
+        DeliveryStreamName:
+          description: Delivery stream name (1 to 64 characters, [a-zA-Z0-9_.-])
+          type: string
+        DeliveryStreamType:
+          default: DirectPut
+          enum:
+            - DirectPut
+            - KinesisStreamAsSource
+          type: string
+        ExtendedS3DestinationConfiguration:
+          $ref: '#/components/schemas/ExtendedS3DestinationConfiguration'
+        Tags:
+          items:
+            $ref: '#/components/schemas/Tag'
+          type: array
+      required:
+        - DeliveryStreamName
+      type: object
+    CreateDeliveryStreamOutput:
+      properties:
+        DeliveryStreamARN:
           type: string
       type: object
     CreateDeploymentInput:
@@ -2884,6 +2944,9 @@ components:
             - UPDATING
           type: string
       type: object
+    DeleteDeliveryStreamOutput:
+      properties: {}
+      type: object
     DeleteDeploymentOutput:
       properties: {}
       type: object
@@ -3049,6 +3112,79 @@ components:
     DeleteUserPoolOutput:
       properties: {}
       type: object
+    DeliveryStreamDescription:
+      properties:
+        CreateTimestamp:
+          description: Creation timestamp (Unix epoch seconds)
+          type: number
+        DeliveryStreamARN:
+          type: string
+        DeliveryStreamEncryptionConfiguration:
+          $ref: '#/components/schemas/DeliveryStreamEncryptionConfiguration'
+        DeliveryStreamName:
+          type: string
+        DeliveryStreamStatus:
+          enum:
+            - CREATING
+            - CREATING_FAILED
+            - DELETING
+            - DELETING_FAILED
+            - ACTIVE
+          type: string
+        DeliveryStreamType:
+          enum:
+            - DirectPut
+            - KinesisStreamAsSource
+            - MSKAsSource
+            - DatabaseAsSource
+          type: string
+        Destinations:
+          items:
+            $ref: '#/components/schemas/DestinationDescription'
+          type: array
+        HasMoreDestinations:
+          type: boolean
+        LastUpdateTimestamp:
+          description: Last update timestamp (Unix epoch seconds)
+          type: number
+        Tags:
+          items:
+            $ref: '#/components/schemas/Tag'
+          type: array
+        VersionId:
+          type: string
+      type: object
+    DeliveryStreamEncryptionConfiguration:
+      properties:
+        KeyARN:
+          type: string
+        KeyType:
+          enum:
+            - AWS_OWNED_CMK
+            - CUSTOMER_MANAGED_CMK
+          type: string
+        Status:
+          enum:
+            - ENABLED
+            - ENABLED_FAILED
+            - DISABLED
+            - DISABLED_FAILED
+          type: string
+      type: object
+    DeliveryStreamEncryptionConfigurationInput:
+      properties:
+        KeyARN:
+          description: KMS key ARN when KeyType is CUSTOMER_MANAGED_CMK
+          type: string
+        KeyType:
+          description: Key type used to encrypt the delivery stream
+          enum:
+            - AWS_OWNED_CMK
+            - CUSTOMER_MANAGED_CMK
+          type: string
+      required:
+        - KeyType
+      type: object
     Deployment:
       description: Represents a deployment of a REST API (V1)
       properties:
@@ -3180,6 +3316,11 @@ components:
           allOf:
             - $ref: '#/components/schemas/ClusterInfo'
           description: Cluster information
+      type: object
+    DescribeDeliveryStreamOutput:
+      properties:
+        DeliveryStreamDescription:
+          $ref: '#/components/schemas/DeliveryStreamDescription'
       type: object
     DescribeDomainConfigOutput:
       properties:
@@ -3577,6 +3718,13 @@ components:
           items:
             type: string
           type: array
+      type: object
+    DestinationDescription:
+      properties:
+        DestinationId:
+          type: string
+        ExtendedS3DestinationDescription:
+          $ref: '#/components/schemas/ExtendedS3DestinationDescription'
       type: object
     DetachRolePolicyOutput:
       properties: {}
@@ -4560,6 +4708,15 @@ components:
         KmsKeyId:
           type: string
       type: object
+    EncryptionConfiguration:
+      properties:
+        KMSEncryptionConfig:
+          $ref: '#/components/schemas/KMSEncryptionConfig'
+        NoEncryptionConfig:
+          enum:
+            - NoEncryption
+          type: string
+      type: object
     EncryptionInfo:
       properties:
         EncryptionAtRest:
@@ -4633,6 +4790,70 @@ components:
         StopDate:
           description: Stop timestamp (Unix epoch)
           type: number
+      type: object
+    ExtendedS3DestinationConfiguration:
+      properties:
+        BucketARN:
+          description: ARN of the destination S3 bucket
+          type: string
+        BufferingHints:
+          $ref: '#/components/schemas/BufferingHints'
+        CloudWatchLoggingOptions:
+          $ref: '#/components/schemas/CloudWatchLoggingOptions'
+        CompressionFormat:
+          $ref: '#/components/schemas/CompressionFormat'
+        EncryptionConfiguration:
+          $ref: '#/components/schemas/EncryptionConfiguration'
+        ErrorOutputPrefix:
+          description: Key prefix for failed-delivery objects
+          type: string
+        Prefix:
+          description: Key prefix (supports Firehose prefix expressions)
+          type: string
+        RoleARN:
+          description: IAM role ARN granting Firehose access to the bucket
+          type: string
+      required:
+        - RoleARN
+        - BucketARN
+      type: object
+    ExtendedS3DestinationDescription:
+      properties:
+        BucketARN:
+          type: string
+        BufferingHints:
+          $ref: '#/components/schemas/BufferingHints'
+        CloudWatchLoggingOptions:
+          $ref: '#/components/schemas/CloudWatchLoggingOptions'
+        CompressionFormat:
+          $ref: '#/components/schemas/CompressionFormat'
+        EncryptionConfiguration:
+          $ref: '#/components/schemas/EncryptionConfiguration'
+        ErrorOutputPrefix:
+          type: string
+        Prefix:
+          type: string
+        RoleARN:
+          type: string
+      type: object
+    ExtendedS3DestinationUpdate:
+      properties:
+        BucketARN:
+          type: string
+        BufferingHints:
+          $ref: '#/components/schemas/BufferingHints'
+        CloudWatchLoggingOptions:
+          $ref: '#/components/schemas/CloudWatchLoggingOptions'
+        CompressionFormat:
+          $ref: '#/components/schemas/CompressionFormat'
+        EncryptionConfiguration:
+          $ref: '#/components/schemas/EncryptionConfiguration'
+        ErrorOutputPrefix:
+          type: string
+        Prefix:
+          type: string
+        RoleARN:
+          type: string
       type: object
     GenerateDataKeyInput:
       properties:
@@ -6166,6 +6387,14 @@ components:
           description: The issuer URL of the JWT
           type: string
       type: object
+    KMSEncryptionConfig:
+      properties:
+        AWSKMSKeyARN:
+          description: ARN of the KMS key used for S3 server-side encryption
+          type: string
+      required:
+        - AWSKMSKeyARN
+      type: object
     KMSStatusResponse:
       properties:
         status:
@@ -7375,6 +7604,15 @@ components:
             type: object
           type: array
       type: object
+    ListDeliveryStreamsOutput:
+      properties:
+        DeliveryStreamNames:
+          items:
+            type: string
+          type: array
+        HasMoreDeliveryStreams:
+          type: boolean
+      type: object
     ListDistributionsOutput:
       properties:
         DistributionList:
@@ -7919,6 +8157,15 @@ components:
         TableNames:
           items:
             type: string
+          type: array
+      type: object
+    ListTagsForDeliveryStreamOutput:
+      properties:
+        HasMoreTags:
+          type: boolean
+        Tags:
+          items:
+            $ref: '#/components/schemas/Tag'
           type: array
       type: object
     ListTagsForResourceOutput:
@@ -9141,6 +9388,20 @@ components:
       type: object
     PurgeQueueOutput:
       properties: {}
+      type: object
+    PutDeliveryStreamRecordInput:
+      properties:
+        Data:
+          description: Base64-encoded record data
+          format: byte
+          type: string
+      required:
+        - Data
+      type: object
+    PutDeliveryStreamRecordOutput:
+      properties:
+        RecordId:
+          type: string
       type: object
     PutIntegrationInput:
       description: Input for creating/updating an integration (V1)
@@ -11954,6 +12215,14 @@ components:
           description: The ARN of the WebAcl associated with the Stage
           type: string
       type: object
+    StartDeliveryStreamEncryptionInput:
+      properties:
+        DeliveryStreamEncryptionConfigurationInput:
+          $ref: '#/components/schemas/DeliveryStreamEncryptionConfigurationInput'
+      type: object
+    StartDeliveryStreamEncryptionOutput:
+      properties: {}
+      type: object
     StartExecutionInput:
       properties:
         Input:
@@ -11991,6 +12260,9 @@ components:
             - STANDARD
             - EXPRESS
           type: string
+      type: object
+    StopDeliveryStreamEncryptionOutput:
+      properties: {}
       type: object
     StopExecutionInput:
       properties:
@@ -12349,6 +12621,18 @@ components:
         - Key
         - Value
       type: object
+    TagDeliveryStreamInput:
+      properties:
+        Tags:
+          items:
+            $ref: '#/components/schemas/Tag'
+          type: array
+      required:
+        - Tags
+      type: object
+    TagDeliveryStreamOutput:
+      properties: {}
+      type: object
     TemplateMetadata:
       properties:
         CreatedTimestamp:
@@ -12388,6 +12672,9 @@ components:
     UnsubscribeOutput:
       properties: {}
       type: object
+    UntagDeliveryStreamOutput:
+      properties: {}
+      type: object
     UpdateAccessKeyOutput:
       properties: {}
       type: object
@@ -12405,6 +12692,20 @@ components:
       $ref: '#/components/schemas/CreateAuthorizerInputV1'
     UpdateAuthorizerInputV2:
       $ref: '#/components/schemas/CreateAuthorizerInputV2'
+    UpdateDestinationInput:
+      properties:
+        CurrentDeliveryStreamVersionId:
+          description: Current stream version (VersionId from describe)
+          type: string
+        DestinationId:
+          description: Destination ID from describe
+          type: string
+        ExtendedS3DestinationUpdate:
+          $ref: '#/components/schemas/ExtendedS3DestinationUpdate'
+      type: object
+    UpdateDestinationOutput:
+      properties: {}
+      type: object
     UpdateDistributionInput:
       properties:
         Aliases:
@@ -20261,6 +20562,401 @@ paths:
       summary: Describe update actions
       tags:
         - ElastiCache
+  /firehose/streams:
+    get:
+      description: |
+        Lists Amazon Data Firehose delivery streams. Supports pagination via
+        ExclusiveStartDeliveryStreamName and Limit (default 10).
+      operationId: listDeliveryStreams
+      parameters:
+        - description: Return streams lexicographically after this name
+          in: query
+          name: exclusiveStartDeliveryStreamName
+          required: false
+          schema:
+            type: string
+        - description: Maximum number of stream names to return
+          in: query
+          name: limit
+          required: false
+          schema:
+            default: 10
+            maximum: 10000
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListDeliveryStreamsOutput'
+          description: List of delivery streams
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: List delivery streams
+      tags:
+        - Firehose
+      x-read-operation: true
+    post:
+      description: |
+        Creates a delivery stream. The default stream type is DirectPut with a
+        single S3 destination described by ExtendedS3DestinationConfiguration
+        (BucketARN, RoleARN, Prefix, BufferingHints, CompressionFormat).
+      operationId: createDeliveryStream
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeliveryStreamInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateDeliveryStreamOutput'
+          description: Delivery stream created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Create delivery stream
+      tags:
+        - Firehose
+  /firehose/streams/{streamName}:
+    delete:
+      description: |
+        Deletes a delivery stream and discards any buffered records.
+        This operation cannot be undone.
+      operationId: deleteDeliveryStream
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteDeliveryStreamOutput'
+          description: Delivery stream deleted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Delete delivery stream
+      tags:
+        - Firehose
+    get:
+      description: |
+        Returns the delivery stream description: stream type, status, destination
+        (bucket, prefix, buffering hints, compression), delivery stream encryption
+        configuration, and tags.
+      operationId: describeDeliveryStream
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DescribeDeliveryStreamOutput'
+          description: Delivery stream description
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Describe delivery stream
+      tags:
+        - Firehose
+      x-read-operation: true
+  /firehose/streams/{streamName}/destination:
+    put:
+      description: |
+        Updates the S3 destination of a delivery stream. Only the supplied
+        ExtendedS3DestinationUpdate members are changed.
+      operationId: updateDestination
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDestinationInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateDestinationOutput'
+          description: Destination updated
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Update destination
+      tags:
+        - Firehose
+  /firehose/streams/{streamName}/encryption:
+    delete:
+      description: |
+        Disables server-side encryption for the delivery stream.
+      operationId: stopDeliveryStreamEncryption
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StopDeliveryStreamEncryptionOutput'
+          description: Encryption stopped
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Stop delivery stream encryption
+      tags:
+        - Firehose
+    post:
+      description: |
+        Enables server-side encryption for the delivery stream. The optional
+        DeliveryStreamEncryptionConfigurationInput selects the key; omitting it
+        enables SSE with the AWS-owned key (KeyType AWS_OWNED_CMK).
+      operationId: startDeliveryStreamEncryption
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartDeliveryStreamEncryptionInput'
+        required: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartDeliveryStreamEncryptionOutput'
+          description: Encryption started
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Start delivery stream encryption
+      tags:
+        - Firehose
+  /firehose/streams/{streamName}/records:
+    post:
+      description: |
+        Writes a single data record to a delivery stream. Data is base64-encoded.
+        The record is buffered and delivered to the stream destination.
+      operationId: putDeliveryStreamRecord
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutDeliveryStreamRecordInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PutDeliveryStreamRecordOutput'
+          description: Record accepted
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Put record
+      tags:
+        - Firehose
+  /firehose/streams/{streamName}/tags:
+    delete:
+      description: |
+        Removes tags from a delivery stream. The tag keys are passed as the
+        repeated query parameter tagKeys.
+      operationId: untagDeliveryStream
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+        - description: Tag keys to remove (1 to 50)
+          explode: true
+          in: query
+          name: tagKeys
+          required: true
+          schema:
+            items:
+              type: string
+            type: array
+          style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UntagDeliveryStreamOutput'
+          description: Tags removed
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Untag delivery stream
+      tags:
+        - Firehose
+    get:
+      description: |
+        Lists the tags attached to a delivery stream.
+      operationId: listTagsForDeliveryStream
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+        - description: Return tags lexicographically after this tag key
+          in: query
+          name: exclusiveStartTagKey
+          required: false
+          schema:
+            type: string
+        - description: Maximum number of tags to return
+          in: query
+          name: limit
+          required: false
+          schema:
+            default: 50
+            maximum: 50
+            minimum: 1
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListTagsForDeliveryStreamOutput'
+          description: Tags for the delivery stream
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: List tags for delivery stream
+      tags:
+        - Firehose
+      x-read-operation: true
+    post:
+      description: |
+        Adds or overwrites tags on a delivery stream (1 to 50 tags).
+      operationId: tagDeliveryStream
+      parameters:
+        - $ref: '#/components/parameters/StreamNamePath'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagDeliveryStreamInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagDeliveryStreamOutput'
+          description: Tags added
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Invalid request
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          description: Internal server error
+      summary: Tag delivery stream
+      tags:
+        - Firehose
   /health:
     get:
       description: |
@@ -27630,3 +28326,5 @@ tags:
     name: ECR
   - description: Amazon Elastic Container Service
     name: ECS
+  - description: Amazon Data Firehose
+    name: Firehose

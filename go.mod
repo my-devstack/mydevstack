@@ -19,6 +19,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ecr v1.72.3
 	github.com/aws/aws-sdk-go-v2/service/ecs v1.109.2
 	github.com/aws/aws-sdk-go-v2/service/elasticache v1.68.3
+	github.com/aws/aws-sdk-go-v2/service/firehose v1.53.0
 	github.com/aws/aws-sdk-go-v2/service/iam v1.72.3
 	github.com/aws/aws-sdk-go-v2/service/kafka v1.68.3
 	github.com/aws/aws-sdk-go-v2/service/kinesis v1.60.3

@@ -46,6 +46,7 @@ var mcpServiceRegistrations = []mcpServiceRegistration{
 	{"ECR", mcpservice.RegisterECR, mcpadapter.RegisterECRTools},
 	{"OpenSearch", mcpservice.RegisterOpenSearch, mcpadapter.RegisterOpenSearchTools},
 	{"SESv2", mcpservice.RegisterSESv2, mcpadapter.RegisterSESv2Tools},
+	{"Firehose", mcpservice.RegisterFirehose, mcpadapter.RegisterFirehoseTools},
 }
 
 // registerMCPServices registers every service's MCP domain tools and adapter

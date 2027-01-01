@@ -33,6 +33,9 @@ DELETE /ecs/services/{service}
 DELETE /ecs/task-definitions/{taskDefinitionArn}
 DELETE /elasticache/cache-clusters/{id}
 DELETE /elasticache/replication-groups/{id}
+DELETE /firehose/streams/{streamName}
+DELETE /firehose/streams/{streamName}/encryption
+DELETE /firehose/streams/{streamName}/tags
 DELETE /iam/access-keys/{accessKeyId}
 DELETE /iam/groups/{groupName}
 DELETE /iam/groups/{groupName}/users/{userName}
@@ -156,6 +159,9 @@ GET /elasticache/cache-subnet-groups
 GET /elasticache/replication-groups
 GET /elasticache/snapshots
 GET /elasticache/update-actions
+GET /firehose/streams
+GET /firehose/streams/{streamName}
+GET /firehose/streams/{streamName}/tags
 GET /health
 GET /iam/access-keys
 GET /iam/groups
@@ -300,6 +306,10 @@ POST /ecs/tasks
 POST /ecs/tasks/stop
 POST /elasticache/cache-clusters
 POST /elasticache/replication-groups
+POST /firehose/streams
+POST /firehose/streams/{streamName}/encryption
+POST /firehose/streams/{streamName}/records
+POST /firehose/streams/{streamName}/tags
 POST /iam/access-keys
 POST /iam/groups
 POST /iam/groups/{groupName}/users
@@ -392,6 +402,7 @@ PUT /dynamodb/tables/{tableName}
 PUT /dynamodb/tables/{tableName}/items/{key}
 PUT /dynamodb/tables/{tableName}/ttl
 PUT /ecr/tags/{repositoryName:*}
+PUT /firehose/streams/{streamName}/destination
 PUT /iam/access-keys/{accessKeyId}
 PUT /kinesis/streams/{streamName}
 PUT /lambda/functions/{functionName}
