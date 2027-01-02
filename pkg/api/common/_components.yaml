@@ -55,6 +55,47 @@ components:
         latestVersion:
           type: string
           description: Latest available version (empty if unknown)
+        read_only_mode:
+          type: boolean
+          description: Whether READ_ONLY_MODE blocks mutating operations
+          example: false
+        mcp_enabled:
+          type: boolean
+          description: |
+            Whether the MCP Streamable HTTP server is enabled (MCP_ENABLED).
+            When false the server is never started and mcp_status is `disabled`.
+          example: false
+        mcp_status:
+          type: string
+          enum: [disabled, running, error, stopped]
+          description: |
+            Live runtime state of the MCP server, never derived from config alone.
+            `disabled` when MCP_ENABLED is false and the server is never started.
+            `running` only after the MCP listener is bound and serving requests.
+            `error` when the MCP server failed to bind or serve.
+            `stopped` when MCP is enabled but no listener is active: the server
+            never started (including when no runtime status reporter is wired)
+            or it shut down gracefully.
+          example: running
+        mcp_endpoint:
+          type: string
+          description: |
+            MCP Streamable HTTP endpoint URL (`http://<mcp.host>/mcp`) while MCP
+            is enabled. Empty string when MCP is disabled.
+          example: http://127.0.0.1:8082/mcp
+      example:
+        status: healthy
+        proxy: aws-proxy
+        target: http://localhost:4566
+        endpoint_url: http://localhost:4566
+        region: us-east-1
+        emulator: localstack
+        github_repo: https://github.com/my-devstack/mydevstack
+        latestVersion: v1.20.0
+        read_only_mode: false
+        mcp_enabled: true
+        mcp_status: running
+        mcp_endpoint: http://127.0.0.1:8082/mcp
 
     InvokeUrlResponse:
       type: object

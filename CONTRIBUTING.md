@@ -166,11 +166,11 @@ Full guide: [`docs/openapi.md`](./docs/openapi.md).
 ## Release Process
 
 1. Bump OpenAPI `info.version` in `pkg/api/openapi.definitions.yaml`, then regenerate the bundle and Go API (`make openapi`, `make openapi-lint`, `make gen-api`).
-2. Align MCP `ServerVersion` in `pkg/proxy/internal/adapters/mcp/server.go` and update the `[version]` section in `CHANGELOG.md`. Current next target: `1.19.0`.
+2. Align MCP `ServerVersion` in `pkg/proxy/internal/adapters/mcp/server.go` and update the `[version]` section in `CHANGELOG.md`. Current next target: `1.20.0`.
 3. Create a `vX.Y.Z` tag and push it (user handles commits/tags; subagents must not commit or push):
    ```bash
-   git tag v1.19.0
-   git push origin v1.19.0
+   git tag v1.20.0
+   git push origin v1.20.0
    ```
 4. GitHub Actions builds multi-platform Go binaries, pushes the Docker image, and publishes the GitHub Release with changelog.
 

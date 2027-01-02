@@ -54,7 +54,7 @@ Rules:
 - Classify tools as `read` (HTTP GET / `ReadOnly: true`), `write`, or `destructive` (`delete*`, `batchDelete*`, `remove*`, `scheduleKeyDeletion`, etc.). Never combine `readOnlyHint` and `destructiveHint`; `READ_ONLY_MODE=true` blocks every mutating tool.
 - Typed object schemas, strict `DecodeArguments`, negative pagination args rejected, base64 for binary fields, never log tokens/secrets/plaintext.
 - Update per-service and global tool counts in `service_coverage_test.go` and `registration_test.go` (baseline **421 tools / 28 registrations**).
-- MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) must equal the OpenAPI `info.version` and release version (currently `1.19.0`); note version alignment in `CHANGELOG.md` when bumping.
+- MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) must equal the OpenAPI `info.version` and release version (currently `1.20.0`); note version alignment in `CHANGELOG.md` when bumping.
 - QA smoke expectation: exact new tool count + one read call and one mutating/destructive call per service; verify `READ_ONLY_MODE=true` denies the mutating tool.
 
 ```bash

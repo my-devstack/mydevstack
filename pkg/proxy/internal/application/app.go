@@ -47,6 +47,9 @@ func NewContainer(ctx context.Context, wg *errgroup.Group, cfg *configloader.Con
 		return nil, err
 	}
 
+	// /health reports the live MCP runtime state, never config alone.
+	handler.SetMCPStatus(func() string { return mcpServer.State().String() })
+
 	return &Container{
 		Config:    cfg,
 		Handler:   handler,

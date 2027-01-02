@@ -21,6 +21,21 @@
 | Entrypoints | `pkg/proxy/cmd/server/main.go` (Go), `pkg/ui/src/main.ts` (Vue) |
 | Vue `@` alias | `pkg/ui/src` |
 
+## Session Memory — ilnamiqui (MANDATORY)
+
+AI-assisted development flow MUST persist context via `ilnamiqui` so work survives compaction, stalls, and new sessions.
+
+- **Chat start**: load `ilnamiqui` skill, run `ilnamiqui load --pretty`; report "Previous session found — loaded context from <date>" when entries exist.
+- **Keys first**: run `ilnamiqui keys --pretty` before saving; reuse existing keys (update/overwrite rather than duplicate). Keep values terse to reduce tokens. Never store credentials, tokens, or secrets.
+- **During flow**: save or update memory at each milestone with `ilnamiqui save --agent opencode "<key>" "<terse value>"` (single line, no secrets):
+  - Plan approved → `<feature>-plan` (plan path + scope)
+  - Dev ticket done → `<feature>` / `<feature>-dev` (ticket ids, changed files, gate results)
+  - Reviewer verdict → `<feature>-review` (approve/reject + blocking issues)
+  - QA pass/fail → `<feature>-qa` (tests + results)
+  - CI fix / bug found → `bug` or `<feature>-ci-fixes`
+  - Final report → `<feature>-done` (merges, leftovers, risks)
+- **Restricted shells**: Lead may be allowed ONLY the `ilnamiqui` CLI (single command per call, no chaining). Use it directly for memory saves; do not skip saves because chaining is blocked.
+
 ## Skills (load before coding)
 
 - **Always load `caveman` skill** (agents communicating to other agents must use caveman too)
@@ -172,6 +187,31 @@ Rules learned from the apigateway view/edit cycle. Lead owns the plan, scope bou
 - Trusting visibility assertions → pre-population bugs slipped through; assert exact values.
 - Reviewer approving without running gates → false confidence.
 
+## Lead Agent — Mandatory Flow
+
+Never skip phases. Every phase includes an ilnamiqui memory save/update (run `ilnamiqui keys --pretty` first, reuse existing keys, terse single-line values, no secrets).
+
+### Phase 1 — Plan
+- Analyze repo, write plan doc at `.opencode/plans/`
+- Present to user, get explicit approval
+- **Memory**: `ilnamiqui save --agent opencode "<feature>-plan" "<plan path> | scope: ..."` once approved
+
+### Phase 2 — Dev
+- Delegate implementation to `@dev`; Dev writes unit tests + integration tests (`//go:build integration`) only — no E2E
+- **Memory**: on each Dev ticket done, `ilnamiqui save --agent opencode "<feature>-dev" "<ticket ids> | files | gates>"` (also update `<feature>` summary; ticket ids, changed files, gate results)
+
+### Phase 3 — Reviewer
+- Delegate code review to `@reviewer` against `.opencode/CHECKLIST.md` (correctness, edge cases, security, test coverage, checklist compliance); reject → back to Phase 2, approve → proceed
+- **Memory**: `ilnamiqui save --agent opencode "<feature>-review" "<approve|reject> | blocking issues>"`
+
+### Phase 4 — QA
+- Delegate QA to `@qa`; QA writes Playwright E2E from requirements/plan only (never reads Dev's code), runs regression (`go test ./...` + `pnpm test`) and E2E against real services; blocks if any test fails
+- **Memory**: `ilnamiqui save --agent opencode "<feature>-qa" "<tests | results>"`; for CI fix / bug found, save `bug` or `<feature>-ci-fixes` via `ilnamiqui save --agent opencode`
+
+### Phase 5 — Report
+- Lead compiles final report: files changed, test results, open issues; present to user for sign-off
+- **Memory**: `ilnamiqui save --agent opencode "<feature>-done" "<merges | leftovers | risks>"`
+
 ## Adding a Service
 
 Full workflow in `ADDING_SERVICES.md` (contract + generated + backend + MCP tools + frontend + E2E). Backend/contract first:
@@ -184,7 +224,7 @@ Full workflow in `ADDING_SERVICES.md` (contract + generated + backend + MCP tool
    - `pkg/proxy/internal/adapters/mcp/<service>.go` + `<service>_test.go` — typed JSON schemas + annotations delegating to `internal/mcp`.
    - Register in `mcpServiceRegistrations` (single slice in `pkg/proxy/internal/application/mcp_registrations.go`); update `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` (per-service count + 421-tool global total).
    - Add the service's tool table to `docs/mcp.md`; run `go test ./pkg/proxy/internal/mcp/...` and keep project coverage **>= 90%**; QA smoke expects updated tool counts and one read + one mutating call per service.
-   - MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) tracks the OpenAPI/release version (currently `1.19.0`).
+   - MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) tracks the OpenAPI/release version (currently `1.20.0`).
 5. Backend unit/integration tests + gates (`make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`); commit bundle + `v1.go`
 
 Frontend:

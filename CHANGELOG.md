@@ -5,13 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.20.0] - 2027-01-01
 
 ### Added
 - **Firehose (Amazon Data Firehose)** (B-34–B-40) — OpenAPI contract (`pkg/api/services/firehose.yaml`) + generated API bundle and `v1.go`; AWS adapter and `FirehosePort` with delivery stream create/describe/list/delete, destination update, encryption start/stop, single-record put, and tag operations; HTTP handlers wired via generated `ServerInterface` (11 `/firehose` routes)
 - **MCP Firehose tools** (B-37) — 11 `firehose_` tools with typed schemas, annotations, read-only guard, coverage/registration guards, and `docs/mcp.md` tool table; total **421 tools across 28 service registrations**
 - **Firehose UI** (B-38–B-39) — Vue API client, composable, delivery stream list/detail/create components with Storybook stories, unit + integration tests, and `/#/services/firehose` view
 - **Firehose local-dev docs, Compose + CI flush env** (B-40) — `FLOCI_SERVICES_FIREHOSE_FLUSH_RECORD_COUNT=1` in Floci Compose stack, CI E2E, and Docker examples; flushing/buffering guidance in `docs/getting-started.md` and `docs/troubleshooting.md`; stale tool/service counts updated to 421 / 28
+- **Health MCP status** (B-41) — `GET /health` now returns `mcp_enabled`, `mcp_status` (`disabled|running|error|stopped`) and `mcp_endpoint` in both 200 and 503 payloads, backed by live MCP runtime state; `HealthResponse` schema and `docs/configuration.md` updated
+
+### Changed
+- **OpenAPI spec version** — bumped to `1.20.0` (bundle + generated `v1.go` regenerated)
+- **MCP server version** — `ServerVersion` set to `1.20.0`, aligned with OpenAPI `info.version` and release version
+
+### Fixed
+- **SQS FIFO queue create** — payload sends `FifoQueue` attribute (was `QueueFifoQueue`)
+- **SQS create modal** — resets form state on open (`watch(..., { immediate: true })`)
+- **E2E flake hardening** — response-anchored waits and stable locators in `sqs`, `iam` and `apigateway` specs
+- **MCP smoke (Kinesis)** — missing-stream assertion accepts current Floci wording
 
 ## [1.19.0] - 2026-12-25
 
