@@ -5,7 +5,11 @@ paths:
       summary: Health check
       description: |
         Returns the health status of the proxy, including connectivity to the
-        AWS emulator backend and proxy version information. Response is cached for 30 seconds.
+        AWS emulator backend, proxy version information and the live MCP server
+        runtime state (mcp_enabled, mcp_status, mcp_endpoint). Backend health is
+        cached for 30 seconds; mcp_status reflects the live listener state and
+        is never derived from configuration alone. Both the 200 and the 503
+        payloads carry the same fields.
       operationId: getHealth
       responses:
         "200":

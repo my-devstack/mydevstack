@@ -135,7 +135,7 @@ class McpClient {
     if (r.error) throw new Error(`initialize error: ${JSON.stringify(r.error)}`)
     assert.equal(typeof r.result?.protocolVersion, 'string')
     assert.equal(r.result?.serverInfo?.name, 'mydevstack')
-    assert.equal(r.result?.serverInfo?.version, '1.19.0')
+    assert.equal(r.result?.serverInfo?.version, '1.20.0')
     assertServerInstructions(r.result)
     this.initializeResult = r.result
     const n = await this.post({ jsonrpc: '2.0', method: 'notifications/initialized' }, true)
@@ -296,9 +296,9 @@ after(async () => {
   }
 })
 
-test('initialize exposes serverInfo.version 1.19.0 and server instructions', { timeout: 15000 }, async () => {
+test('initialize exposes serverInfo.version 1.20.0 and server instructions', { timeout: 15000 }, async () => {
   const info = main.initializeResult
-  assert.equal(info.serverInfo.version, '1.19.0')
+  assert.equal(info.serverInfo.version, '1.20.0')
   assertServerInstructions(info)
 })
 

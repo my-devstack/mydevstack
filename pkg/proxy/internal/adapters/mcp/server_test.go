@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -241,7 +242,7 @@ func TestServer_RunServeAndCancel(t *testing.T) {
 }
 
 func TestServerVersion_MatchesOpenAPISpec(t *testing.T) {
-	const want = "1.19.0"
+	const want = "1.20.0"
 	if ServerVersion != want {
 		t.Fatalf("ServerVersion = %q, want %q", ServerVersion, want)
 	}
@@ -321,5 +322,93 @@ func TestServerInstructions_InInitializeResult(t *testing.T) {
 	}
 	if initResult.ServerInfo.Version != ServerVersion {
 		t.Fatalf("serverInfo.version = %q, want %q", initResult.ServerInfo.Version, ServerVersion)
+	}
+}
+
+func TestServer_StateLifecycle(t *testing.T) {
+	reg := mcpservice.NewRegistry(false)
+	srv := NewServer(reg)
+	if got := srv.State(); got != StateStopped {
+		t.Fatalf("new server State() = %q, want %q", got, StateStopped)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- srv.Run(ctx, "127.0.0.1:0") }()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for srv.State() != StateRunning && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := srv.State(); got != StateRunning {
+		t.Fatalf("running server State() = %q, want %q", got, StateRunning)
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not return after cancel")
+	}
+	if got := srv.State(); got != StateStopped {
+		t.Fatalf("stopped server State() = %q, want %q", got, StateStopped)
+	}
+}
+
+func TestServer_StateErrorOnBindFailure(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = ln.Close() }()
+
+	srv := NewServer(mcpservice.NewRegistry(false))
+	if err := srv.Run(context.Background(), ln.Addr().String()); err == nil {
+		t.Fatal("Run on busy address expected error, got nil")
+	}
+	if got := srv.State(); got != StateError {
+		t.Fatalf("State() after bind failure = %q, want %q", got, StateError)
+	}
+}
+
+func TestServer_StateStoppedWhenContextAlreadyCancelled(t *testing.T) {
+	srv := NewServer(mcpservice.NewRegistry(false))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := srv.Run(ctx, "127.0.0.1:0"); err != nil {
+		t.Fatalf("Run with cancelled ctx error = %v", err)
+	}
+	if got := srv.State(); got != StateStopped {
+		t.Fatalf("State() = %q, want %q", got, StateStopped)
+	}
+	if srv.Addr() != "" {
+		t.Fatalf("Addr() = %q, want empty", srv.Addr())
+	}
+}
+
+func TestState_StringAndValid(t *testing.T) {
+	cases := []struct {
+		state State
+		want  string
+		valid bool
+	}{
+		{StateDisabled, "disabled", true},
+		{StateRunning, "running", true},
+		{StateError, "error", true},
+		{StateStopped, "stopped", true},
+		{State("bogus"), "bogus", false},
+		{State(""), "", false},
+	}
+	for _, tc := range cases {
+		if got := tc.state.String(); got != tc.want {
+			t.Errorf("State(%q).String() = %q, want %q", tc.state, got, tc.want)
+		}
+		if got := tc.state.valid(); got != tc.valid {
+			t.Errorf("State(%q).valid() = %v, want %v", tc.state, got, tc.valid)
+		}
 	}
 }

@@ -25,9 +25,36 @@ const (
 	serverName   = "mydevstack"
 	// ServerVersion is the MCP serverInfo.version and must match the OpenAPI
 	// info.version / release version.
-	ServerVersion = "1.19.0"
+	ServerVersion = "1.20.0"
 	serverVer     = ServerVersion
 )
+
+// State is the live runtime state of the MCP server reported by /health.
+type State string
+
+const (
+	// StateDisabled means MCP_ENABLED is false; the server is never started.
+	StateDisabled State = "disabled"
+	// StateRunning means the listener is bound and serving MCP requests.
+	StateRunning State = "running"
+	// StateError means the server failed to bind or serve.
+	StateError State = "error"
+	// StateStopped means MCP is enabled but no listener is active (never
+	// started, or shut down gracefully).
+	StateStopped State = "stopped"
+)
+
+// String returns the wire value of the state.
+func (s State) String() string { return string(s) }
+
+func (s State) valid() bool {
+	switch s {
+	case StateDisabled, StateRunning, StateError, StateStopped:
+		return true
+	default:
+		return false
+	}
+}
 
 // ServerInstructions is the cross-tool manual sent in the MCP initialize
 // response. It is intentionally concise and does not repeat per-tool
@@ -49,6 +76,7 @@ type Server struct {
 	tools      map[string]mcplib.Tool
 	httpServer *http.Server
 	boundAddr  string
+	state      State
 }
 
 // NewServer creates an MCP server for the given service registry.
@@ -64,7 +92,26 @@ func NewServer(reg *mcpservice.Registry) *Server {
 		mcpServer:  ms,
 		streamable: streamable,
 		tools:      make(map[string]mcplib.Tool),
+		state:      StateStopped,
 	}
+}
+
+// State returns the live runtime state of the server. A zero-value or unknown
+// state is reported as StateStopped.
+func (s *Server) State() State {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.state.valid() {
+		return StateStopped
+	}
+	return s.state
+}
+
+// setState updates the runtime state; the caller must not hold s.mu.
+func (s *Server) setState(state State) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state = state
 }
 
 // Registry returns the backing tool registry.
@@ -130,6 +177,7 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
+		s.setState(StateError)
 		return fmt.Errorf("mcp server: listen on %s: %w", addr, err)
 	}
 	if ctx.Err() != nil {
@@ -142,6 +190,8 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 	s.boundAddr = ln.Addr().String()
 	bound := s.boundAddr
 	s.mu.Unlock()
+	// Listener is bound: report running only from here on.
+	s.setState(StateRunning)
 
 	log.Printf("MCP server listening on http://%s%s", bound, EndpointPath)
 
@@ -161,8 +211,10 @@ func (s *Server) Run(ctx context.Context, addr string) error {
 	err = srv.Serve(ln)
 	close(stopWatch)
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		s.setState(StateError)
 		return fmt.Errorf("mcp server: serve on %s: %w", addr, err)
 	}
+	s.setState(StateStopped)
 	return nil
 }
 

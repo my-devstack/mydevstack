@@ -20,6 +20,18 @@ import (
 	"github.com/my-devstack/mydevstack/pkg/proxy/internal/ports"
 )
 
+// MCP health status values reported by /health.
+const (
+	mcpStatusDisabled = "disabled"
+	mcpStatusStopped  = "stopped"
+	// mcpEndpointPath mirrors adapters/mcp.EndpointPath.
+	mcpEndpointPath = "/mcp"
+)
+
+// MCPStatusFunc reports the live MCP server runtime state ("running", "error",
+// "stopped", or "disabled").
+type MCPStatusFunc func() string
+
 type ProxyHandler struct {
 	Svc        ports.ProxyService
 	VersionSvc ports.VersionServicePort
@@ -30,6 +42,8 @@ type ProxyHandler struct {
 	lastHealthCheck time.Time
 	backendHealthy  bool
 	healthCheckURL  string
+	// mcpStatus reports the MCP server runtime state; nil when not wired.
+	mcpStatus MCPStatusFunc
 }
 
 func NewProxyHandler(ctx context.Context, svc ports.ProxyService, versionSvc ports.VersionServicePort) *ProxyHandler {
@@ -102,6 +116,43 @@ func writeData(w http.ResponseWriter, status int, contentType string, data []byt
 	}
 }
 
+// SetMCPStatus wires a live MCP runtime status reporter (for example
+// adapters/mcp.Server.State wrapped as a string). It is optional: when never
+// called, /health reports "disabled" if MCP is disabled in config and
+// "stopped" if MCP is enabled but no runtime state is available.
+func (h *ProxyHandler) SetMCPStatus(fn MCPStatusFunc) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.mcpStatus = fn
+}
+
+func (h *ProxyHandler) getMCPStatus() MCPStatusFunc {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.mcpStatus
+}
+
+// mcpHealth returns the mcp_enabled, mcp_status and mcp_endpoint values for
+// /health. Status is never derived from config alone: when MCP is enabled the
+// state comes from the live runtime reporter, defaulting to "stopped" when no
+// listener is known to be running.
+func (h *ProxyHandler) mcpHealth() (enabled bool, status, endpoint string) {
+	cfg := h.Svc.Config()
+	if !cfg.MCP.Enabled {
+		return false, mcpStatusDisabled, ""
+	}
+	if host := cfg.MCP.Host; host != "" {
+		endpoint = "http://" + host + mcpEndpointPath
+	}
+	status = mcpStatusStopped
+	if fn := h.getMCPStatus(); fn != nil {
+		if reported := fn(); reported != "" {
+			status = reported
+		}
+	}
+	return true, status, endpoint
+}
+
 // HealthCheck is a simple endpoint to check if the proxy and backend are healthy.
 func (h *ProxyHandler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 	status := "unhealthy"
@@ -110,6 +161,8 @@ func (h *ProxyHandler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 		status = "healthy"
 		statusCode = http.StatusOK
 	}
+
+	mcpEnabled, mcpStatus, mcpEndpoint := h.mcpHealth()
 
 	response := map[string]interface{}{
 		"status":         status,
@@ -121,6 +174,9 @@ func (h *ProxyHandler) HealthCheck(w http.ResponseWriter, r *http.Request) {
 		"github_repo":    h.VersionSvc.GetGitHubRepo(),
 		"latestVersion":  "",
 		"read_only_mode": h.Svc.Config().ReadOnlyMode,
+		"mcp_enabled":    mcpEnabled,
+		"mcp_status":     mcpStatus,
+		"mcp_endpoint":   mcpEndpoint,
 	}
 
 	// Add latest version if available

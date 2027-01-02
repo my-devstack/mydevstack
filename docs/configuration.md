@@ -93,11 +93,24 @@ Response (200 when emulator reachable, 503 otherwise):
   "emulator": "floci",
   "github_repo": "https://github.com/my-devstack/mydevstack",
   "latestVersion": "v1.2.3",
-  "read_only_mode": false
+  "read_only_mode": false,
+  "mcp_enabled": false,
+  "mcp_status": "disabled",
+  "mcp_endpoint": ""
 }
 ```
 
-`status` is `healthy` when the emulator returns 2xx/3xx on `/_localstack/health` (cached for 30s), `unhealthy` otherwise. `latestVersion` is empty when the GitHub poll has not returned yet or is disabled.
+`status` is `healthy` when the emulator returns 2xx/3xx on `/_localstack/health` (cached for 30s), `unhealthy` otherwise. HTTP status stays emulator-driven: 200 when reachable, 503 otherwise. `latestVersion` is empty when the GitHub poll has not returned yet or is disabled.
+
+The MCP fields are present in both the 200 and the 503 payloads:
+
+| Field | Meaning |
+|---|---|
+| `mcp_enabled` | Reflects `MCP_ENABLED` / `mcp.enabled` (`true` when MCP is enabled). |
+| `mcp_status` | Live MCP listener state: `disabled` (`MCP_ENABLED=false`, no listener), `running` (listener bound and serving `/mcp`), `error` (bind/serve failure), `stopped` (MCP enabled but no listener active: initial/pre-bind, after graceful shutdown, or never started). Never derived from config alone. |
+| `mcp_endpoint` | `http://<MCP_HOST>/mcp` when `mcp_enabled` is `true` (using the configured `MCP_HOST`), or `""` when disabled. |
+
+See [MCP server](#mcp-server) for opt-in and bind details.
 
 ## Runtime region switch
 
@@ -125,6 +138,7 @@ The proxy can expose its service operations as MCP (Model Context Protocol) tool
 - `MCP_HOST` is a single `host:port` string (default `127.0.0.1:8082`). There is no `MCP_PORT`.
 - Endpoint: `http://<MCP_HOST>/mcp`.
 - `READ_ONLY_MODE=true` blocks mutating MCP tools with a tool error; read-only tools still work.
+- `/health` reports `mcp_enabled`, `mcp_status` (`disabled|running|error|stopped`) and `mcp_endpoint`: `disabled` with `""` endpoint when `MCP_ENABLED=false`; `running` once the listener at `MCP_HOST` serves `/mcp`; `error` on bind/serve failure; `stopped` when enabled but no listener is active (see [`/health` contract](#health-contract)).
 - Bind failure aborts startup with a clear `mcp server: listen on <addr>: ...` error.
 - Docker/external access: set `MCP_HOST=0.0.0.0:8082` and publish the port.
 

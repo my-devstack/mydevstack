@@ -5605,6 +5605,19 @@ components:
           type: string
       type: object
     HealthResponse:
+      example:
+        emulator: localstack
+        endpoint_url: http://localhost:4566
+        github_repo: https://github.com/my-devstack/mydevstack
+        latestVersion: v1.20.0
+        mcp_enabled: true
+        mcp_endpoint: http://127.0.0.1:8082/mcp
+        mcp_status: running
+        proxy: aws-proxy
+        read_only_mode: false
+        region: us-east-1
+        status: healthy
+        target: http://localhost:4566
       properties:
         emulator:
           type: string
@@ -5617,9 +5630,41 @@ components:
         latestVersion:
           description: Latest available version (empty if unknown)
           type: string
+        mcp_enabled:
+          description: |
+            Whether the MCP Streamable HTTP server is enabled (MCP_ENABLED).
+            When false the server is never started and mcp_status is `disabled`.
+          example: false
+          type: boolean
+        mcp_endpoint:
+          description: |
+            MCP Streamable HTTP endpoint URL (`http://<mcp.host>/mcp`) while MCP
+            is enabled. Empty string when MCP is disabled.
+          example: http://127.0.0.1:8082/mcp
+          type: string
+        mcp_status:
+          description: |
+            Live runtime state of the MCP server, never derived from config alone.
+            `disabled` when MCP_ENABLED is false and the server is never started.
+            `running` only after the MCP listener is bound and serving requests.
+            `error` when the MCP server failed to bind or serve.
+            `stopped` when MCP is enabled but no listener is active: the server
+            never started (including when no runtime status reporter is wired)
+            or it shut down gracefully.
+          enum:
+            - disabled
+            - running
+            - error
+            - stopped
+          example: running
+          type: string
         proxy:
           example: aws-proxy
           type: string
+        read_only_mode:
+          description: Whether READ_ONLY_MODE blocks mutating operations
+          example: false
+          type: boolean
         region:
           example: us-east-1
           type: string
@@ -13429,7 +13474,7 @@ info:
     name: MIT
     url: https://github.com/my-devstack/mydevstack/blob/main/LICENSE
   title: MyDevStack AWS Proxy API
-  version: 1.19.0
+  version: 1.20.0
 openapi: 3.0.0
 paths:
   /apigateway/apis:
@@ -20961,7 +21006,11 @@ paths:
     get:
       description: |
         Returns the health status of the proxy, including connectivity to the
-        AWS emulator backend and proxy version information. Response is cached for 30 seconds.
+        AWS emulator backend, proxy version information and the live MCP server
+        runtime state (mcp_enabled, mcp_status, mcp_endpoint). Backend health is
+        cached for 30 seconds; mcp_status reflects the live listener state and
+        is never derived from configuration alone. Both the 200 and the 503
+        payloads carry the same fields.
       operationId: getHealth
       responses:
         "200":

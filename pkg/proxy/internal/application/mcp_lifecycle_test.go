@@ -2,10 +2,13 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
+	mcpadapter "github.com/my-devstack/mydevstack/pkg/proxy/internal/adapters/mcp"
 	configloader "github.com/my-devstack/mydevstack/pkg/proxy/internal/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -151,4 +154,84 @@ func TestContainer_RunMCPIfEnabled_DefaultConfigDisabled(t *testing.T) {
 		_ = conn.Close()
 		t.Fatal("MCP listener unexpectedly bound with default config")
 	}
+}
+
+// healthJSON calls GET /health on the container router and returns the decoded payload.
+func healthJSON(t *testing.T, container *Container) (int, map[string]any) {
+	t.Helper()
+	r := container.setupRoutes()
+	w := performGet(r, "/health")
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
+	return w.Code, payload
+}
+
+func waitForMCPState(t *testing.T, container *Container, want mcpadapter.State, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for container.MCPServer.State() != want && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := container.MCPServer.State(); got != want {
+		t.Fatalf("MCP state = %q, want %q", got, want)
+	}
+}
+
+func TestContainer_Health_MCPDisabled(t *testing.T) {
+	addr := freeTCPAddr(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	container, _, _ := newMCPContainer(t, ctx, configloader.MCPConfig{Enabled: false, Host: addr})
+
+	code, payload := healthJSON(t, container)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, false, payload["mcp_enabled"])
+	assert.Equal(t, "disabled", payload["mcp_status"])
+	assert.Equal(t, "", payload["mcp_endpoint"])
+}
+
+func TestContainer_Health_MCPRunningThenStopped(t *testing.T) {
+	addr := freeTCPAddr(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	container, wg, _ := newMCPContainer(t, ctx, configloader.MCPConfig{Enabled: true, Host: addr})
+
+	container.RunMCP()
+	waitForMCPState(t, container, mcpadapter.StateRunning, 3*time.Second)
+
+	code, payload := healthJSON(t, container)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, true, payload["mcp_enabled"])
+	assert.Equal(t, "running", payload["mcp_status"])
+	assert.Equal(t, "http://"+addr+"/mcp", payload["mcp_endpoint"])
+
+	cancel()
+	require.NoError(t, waitForWait(t, wg, 3*time.Second))
+
+	code, payload = healthJSON(t, container)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, true, payload["mcp_enabled"])
+	assert.Equal(t, "stopped", payload["mcp_status"])
+	assert.Equal(t, "http://"+addr+"/mcp", payload["mcp_endpoint"])
+}
+
+func TestContainer_Health_MCPBindFailureReportsError(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = ln.Close() }()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	container, wg, _ := newMCPContainer(t, ctx, configloader.MCPConfig{Enabled: true, Host: ln.Addr().String()})
+
+	container.RunMCP()
+	require.Error(t, waitForWait(t, wg, 3*time.Second), "bind failure must propagate through errgroup")
+
+	code, payload := healthJSON(t, container)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, true, payload["mcp_enabled"])
+	assert.Equal(t, "error", payload["mcp_status"])
+	assert.Equal(t, "http://"+ln.Addr().String()+"/mcp", payload["mcp_endpoint"])
 }
