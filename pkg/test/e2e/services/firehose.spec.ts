@@ -90,6 +90,60 @@ test.describe('Firehose', () => {
     )
   })
 
+  test('usage examples show language tabs', async ({ page }) => {
+    await openFirehose(page)
+
+    const section = page
+      .locator('div.rounded-lg')
+      .filter({ has: page.getByRole('heading', { name: 'Usage Examples', exact: true }) })
+    await expect(section.getByRole('heading', { name: 'Usage Examples', exact: true })).toBeVisible()
+
+    const tabsBar = section.locator('div.overflow-x-auto')
+    await expect(tabsBar).toBeVisible()
+    const tabLabels = (await tabsBar.getByRole('button').allTextContents()).map((t) => t.trim())
+    expect(tabLabels).toEqual(['AWS CLI', 'JavaScript', 'Python', 'Go'])
+
+    const code = section.locator('pre code')
+    await expect(code).toBeVisible()
+
+    // no stale tabs
+    await expect(tabsBar.getByRole('button', { name: 'PutRecord', exact: true })).toHaveCount(0)
+    await expect(tabsBar.getByRole('button', { name: 'Verify in S3', exact: true })).toHaveCount(0)
+    await expect(tabsBar.getByText('Verify in S3')).toHaveCount(0)
+
+    const cliTab = tabsBar.getByRole('button', { name: 'AWS CLI', exact: true })
+    const jsTab = tabsBar.getByRole('button', { name: 'JavaScript', exact: true })
+    const pyTab = tabsBar.getByRole('button', { name: 'Python', exact: true })
+    const goTab = tabsBar.getByRole('button', { name: 'Go', exact: true })
+
+    // default tab is AWS CLI
+    await expect(cliTab).toHaveClass(/border-primary-500/)
+    await expect(code).toContainText('aws firehose list-delivery-streams')
+    await expect(code).toContainText('--endpoint-url http://localhost:4566')
+
+    await jsTab.click()
+    await expect(jsTab).toHaveClass(/border-primary-500/)
+    await expect(code).toContainText('@aws-sdk/client-firehose')
+    await expect(code).toContainText('ListDeliveryStreamsCommand')
+
+    await pyTab.click()
+    await expect(pyTab).toHaveClass(/border-primary-500/)
+    await expect(code).toContainText('boto3.client(')
+    await expect(code).toContainText("'firehose'")
+    await expect(code).toContainText('list_delivery_streams')
+    await expect(code).toContainText('base64.b64encode')
+
+    await goTab.click()
+    await expect(goTab).toHaveClass(/border-primary-500/)
+    await expect(code).toContainText('aws-sdk-go-v2/service/firehose')
+    await expect(code).toContainText('o.BaseEndpoint')
+    await expect(code).toContainText('ListDeliveryStreams')
+
+    await cliTab.click()
+    await expect(cliTab).toHaveClass(/border-primary-500/)
+    await expect(code).toContainText('aws firehose list-delivery-streams')
+  })
+
   test('create delivery stream via modal', async ({ page }) => {
     const name = streamName('ui')
     created.push(name)

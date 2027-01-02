@@ -25,7 +25,7 @@ const (
 	serverName   = "mydevstack"
 	// ServerVersion is the MCP serverInfo.version and must match the OpenAPI
 	// info.version / release version.
-	ServerVersion = "1.20.0"
+	ServerVersion = "1.20.1"
 	serverVer     = ServerVersion
 )
 

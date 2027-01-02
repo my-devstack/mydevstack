@@ -120,7 +120,7 @@ Registered services and prefixes:
 | Firehose | `firehose_` | 11 |
 | **Total** | | **421** (27 S3 + 125 batch 1 + 135 batch 2 + 123 batch 3 + 11 Firehose) across 28 service registrations |
 
-MCP `serverInfo.version` is **1.20.0**, aligned with the OpenAPI `info.version` and release version (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`).
+MCP `serverInfo.version` is **1.20.1**, aligned with the OpenAPI `info.version` and release version (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`).
 
 ### DynamoDB Streams long tool names
 
@@ -1143,4 +1143,4 @@ Arguments are camelCase JSON objects.
 - `pkg/proxy/internal/application/app.go` — wiring into the existing errgroup; `RunMCP` shutdown pattern.
 - Flat per-service pattern: one `pkg/proxy/internal/mcp/<service>.go` (tool specs + handlers) and one `pkg/proxy/internal/adapters/mcp/<service>.go` (typed schemas) per service, no per-service subfolders; shared `service.go` / `server.go` stay generic. Batch 2 adds `vpc.go`, `iam.go`, `ec2.go`, `cloudfront.go`, `sqs.go`, `secretsmanager.go`, `cloudwatchlogs.go`, `cloudwatch.go`, `stepfunctions.go`; batch 3 adds `cognito.go`, `lambda.go`, `kms.go`, `elasticache.go`, `kinesis.go`, `ecr.go`, `opensearch.go`, `sesv2.go`, with matching adapter files; B-37 adds `firehose.go` in both packages.
 - `pkg/proxy/internal/application/mcp_registrations.go` holds the single `mcpServiceRegistrations` slice (28 entries, S3 first); `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` guard exact spec-to-tool parity and the 421-tool global total.
-- `pkg/proxy/internal/adapters/mcp/server.go` defines `ServerVersion = "1.20.0"` (MCP `serverInfo.version`), aligned with OpenAPI `info.version` and the release version.
+- `pkg/proxy/internal/adapters/mcp/server.go` defines `ServerVersion = "1.20.1"` (MCP `serverInfo.version`), aligned with OpenAPI `info.version` and the release version.

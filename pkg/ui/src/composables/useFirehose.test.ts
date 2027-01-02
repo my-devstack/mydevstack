@@ -445,11 +445,74 @@ describe('useFirehose', () => {
     expect(mockToastError).toHaveBeenCalledWith('Failed to send record: record too big')
   })
 
-  it('codeExamples returns AWS CLI, PutRecord and Verify in S3 tabs', () => {
+  it('codeExamples returns AWS CLI, JavaScript, Python and Go tabs', () => {
     const f = useFirehose()
-    const labels = f.codeExamples.value.map((s) => s.label)
-    expect(labels).toEqual(['AWS CLI', 'PutRecord', 'Verify in S3'])
-    expect(f.codeExamples.value[0].code).toContain('aws firehose create-delivery-stream')
+    const snippets = f.codeExamples.value
+    expect(snippets).toHaveLength(4)
+    expect(snippets.map((s) => s.language)).toEqual(['aws-cli', 'javascript', 'python', 'go'])
+    const labels = snippets.map((s) => s.label)
+    expect(labels).toEqual(['AWS CLI', 'JavaScript', 'Python', 'Go'])
+    expect(labels).not.toContain('PutRecord')
+    expect(labels).not.toContain('Verify in S3')
+  })
+
+  it('codeExamples snippets are non-empty and cover the full workflow', () => {
+    const f = useFirehose()
+    const byLang = Object.fromEntries(f.codeExamples.value.map((s) => [s.language, s.code]))
+
+    for (const code of Object.values(byLang)) {
+      expect(code.trim().length).toBeGreaterThan(0)
+      expect(code).toContain('http://localhost:4566')
+      expect(code).toContain('my-stream')
+      expect(code).toContain('arn:aws:iam::000000000000:role/firehose-delivery-role')
+      expect(code).toContain('arn:aws:s3:::my-bucket')
+      expect(code).toContain('logs/')
+      expect(code).toContain('300')
+      expect(code).toContain('5')
+    }
+
+    // AWS CLI
+    const cli = byLang['aws-cli']
+    expect(cli).toContain('aws firehose list-delivery-streams --endpoint-url http://localhost:4566')
+    expect(cli).toContain('aws firehose create-delivery-stream')
+    expect(cli).toContain('aws firehose put-record')
+    expect(cli).toContain('aws firehose describe-delivery-stream')
+    expect(cli).toContain('aws firehose delete-delivery-stream')
+    expect(cli).toContain('UNCOMPRESSED')
+
+    // JavaScript (SDK v3)
+    const js = byLang['javascript']
+    expect(js).toContain('@aws-sdk/client-firehose')
+    expect(js).toContain('FirehoseClient')
+    expect(js).toContain('ListDeliveryStreamsCommand')
+    expect(js).toContain('CreateDeliveryStreamCommand')
+    expect(js).toContain('PutRecordCommand')
+    expect(js).toContain('TextEncoder')
+    expect(js).toContain('DescribeDeliveryStreamCommand')
+    expect(js).toContain('DeleteDeliveryStreamCommand')
+    expect(js).toContain("CompressionFormat: 'UNCOMPRESSED'")
+
+    // Python (boto3)
+    const py = byLang['python']
+    expect(py).toContain("boto3.client(\n    'firehose'")
+    expect(py).toContain('list_delivery_streams')
+    expect(py).toContain('create_delivery_stream')
+    expect(py).toContain('put_record')
+    expect(py).toContain('base64.b64encode')
+    expect(py).toContain('describe_delivery_stream')
+    expect(py).toContain('delete_delivery_stream')
+    expect(py).toContain("'CompressionFormat': 'UNCOMPRESSED'")
+
+    // Go (SDK v2)
+    const go = byLang['go']
+    expect(go).toContain('aws-sdk-go-v2/service/firehose')
+    expect(go).toContain('config.WithRegion("us-east-1")')
+    expect(go).toContain('o.BaseEndpoint = aws.String("http://localhost:4566")')
+    expect(go).toContain('ListDeliveryStreams')
+    expect(go).toContain('CreateDeliveryStream')
+    expect(go).toContain('PutRecord')
+    expect(go).toContain('DescribeDeliveryStream')
+    expect(go).toContain('DeleteDeliveryStream')
   })
 
   it('setupReloadWatcher returns reload trigger', () => {
