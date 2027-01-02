@@ -493,7 +493,7 @@ export function useFirehose() {
     return reloadTrigger
   }
 
-  // Usage examples
+  // Usage examples — one Firehose workflow per language, same steps everywhere
   const codeExamples = computed(() => [
     {
       language: 'aws-cli',
@@ -514,15 +514,28 @@ aws firehose create-delivery-stream \\
   }' \\
   --endpoint-url http://localhost:4566
 
+# Put a record (Data is base64 of {"hello":"world"})
+aws firehose put-record \\
+  --delivery-stream-name my-stream \\
+  --record '{"Data": "eyJoZWxsbyI6IndvcmxkIn0="}' \\
+  --endpoint-url http://localhost:4566
+
 # Describe / delete
 aws firehose describe-delivery-stream --delivery-stream-name my-stream --endpoint-url http://localhost:4566
 aws firehose delete-delivery-stream --delivery-stream-name my-stream --endpoint-url http://localhost:4566`,
     },
     {
       language: 'javascript',
-      label: 'PutRecord',
+      label: 'JavaScript',
       code: `// Using AWS SDK v3
-import { FirehoseClient, PutRecordCommand } from "@aws-sdk/client-firehose";
+import {
+  FirehoseClient,
+  ListDeliveryStreamsCommand,
+  CreateDeliveryStreamCommand,
+  PutRecordCommand,
+  DescribeDeliveryStreamCommand,
+  DeleteDeliveryStreamCommand,
+} from "@aws-sdk/client-firehose";
 
 const client = new FirehoseClient({
   region: 'us-east-1',
@@ -530,30 +543,133 @@ const client = new FirehoseClient({
   credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
 });
 
+// List delivery streams
+await client.send(new ListDeliveryStreamsCommand({}));
+
+// Create a DirectPut stream to S3
+await client.send(new CreateDeliveryStreamCommand({
+  DeliveryStreamName: 'my-stream',
+  DeliveryStreamType: 'DirectPut',
+  ExtendedS3DestinationConfiguration: {
+    RoleARN: 'arn:aws:iam::000000000000:role/firehose-delivery-role',
+    BucketARN: 'arn:aws:s3:::my-bucket',
+    Prefix: 'logs/',
+    BufferingHints: { SizeInMBs: 5, IntervalInSeconds: 300 },
+    CompressionFormat: 'UNCOMPRESSED',
+  },
+}));
+
+// Put record
 const result = await client.send(new PutRecordCommand({
   DeliveryStreamName: 'my-stream',
   Record: { Data: new TextEncoder().encode(JSON.stringify({ hello: 'world' })) },
 }));
+console.log(result.RecordId);
 
-console.log(result.RecordId);`,
+// Describe / delete
+await client.send(new DescribeDeliveryStreamCommand({ DeliveryStreamName: 'my-stream' }));
+await client.send(new DeleteDeliveryStreamCommand({ DeliveryStreamName: 'my-stream' }));`,
     },
     {
       language: 'python',
-      label: 'Verify in S3',
-      code: `# Verify the delivered object in S3
-aws s3 ls s3://my-bucket/logs/ --endpoint-url http://localhost:4566
-
-# Or with boto3
+      label: 'Python',
+      code: `# Using boto3
+import base64
 import boto3
-s3 = boto3.client(
-    's3',
+
+client = boto3.client(
+    'firehose',
     region_name='us-east-1',
     endpoint_url='http://localhost:4566',
     aws_access_key_id='test',
     aws_secret_access_key='test',
 )
-for obj in s3.list_objects_v2(Bucket='my-bucket', Prefix='logs/').get('Contents', []):
-    print(obj['Key'], obj['Size'])`,
+
+# List delivery streams
+client.list_delivery_streams()
+
+# Create a DirectPut stream to S3
+client.create_delivery_stream(
+    DeliveryStreamName='my-stream',
+    DeliveryStreamType='DirectPut',
+    ExtendedS3DestinationConfiguration={
+        'RoleARN': 'arn:aws:iam::000000000000:role/firehose-delivery-role',
+        'BucketARN': 'arn:aws:s3:::my-bucket',
+        'Prefix': 'logs/',
+        'BufferingHints': {'SizeInMBs': 5, 'IntervalInSeconds': 300},
+        'CompressionFormat': 'UNCOMPRESSED',
+    },
+)
+
+# Put record
+response = client.put_record(
+    DeliveryStreamName='my-stream',
+    Record={'Data': base64.b64encode(b'{"hello": "world"}')},
+)
+print(response['RecordId'])
+
+# Describe / delete
+client.describe_delivery_stream(DeliveryStreamName='my-stream')
+client.delete_delivery_stream(DeliveryStreamName='my-stream')`,
+    },
+    {
+      language: 'go',
+      label: 'Go',
+      code: `// Using AWS SDK for Go v2
+import (
+    "context"
+    "encoding/json"
+    "fmt"
+
+    "github.com/aws/aws-sdk-go-v2/aws"
+    "github.com/aws/aws-sdk-go-v2/config"
+    "github.com/aws/aws-sdk-go-v2/service/firehose"
+    "github.com/aws/aws-sdk-go-v2/service/firehose/types"
+)
+
+cfg, _ := config.LoadDefaultConfig(context.Background(),
+    config.WithRegion("us-east-1"),
+)
+
+client := firehose.NewFromConfig(cfg, func(o *firehose.Options) {
+    o.BaseEndpoint = aws.String("http://localhost:4566")
+})
+
+// List delivery streams
+streams, _ := client.ListDeliveryStreams(context.Background(), &firehose.ListDeliveryStreamsInput{})
+fmt.Println(streams.DeliveryStreamNames)
+
+// Create a DirectPut stream to S3
+client.CreateDeliveryStream(context.Background(), &firehose.CreateDeliveryStreamInput{
+    DeliveryStreamName: aws.String("my-stream"),
+    DeliveryStreamType: types.DeliveryStreamTypeDirectPut,
+    ExtendedS3DestinationConfiguration: &types.ExtendedS3DestinationConfiguration{
+        RoleARN:   aws.String("arn:aws:iam::000000000000:role/firehose-delivery-role"),
+        BucketARN: aws.String("arn:aws:s3:::my-bucket"),
+        Prefix:    aws.String("logs/"),
+        BufferingHints: &types.BufferingHints{
+            SizeInMBs:         aws.Int32(5),
+            IntervalInSeconds: aws.Int32(300),
+        },
+        CompressionFormat: types.CompressionFormatUncompressed,
+    },
+})
+
+// Put record
+data, _ := json.Marshal(map[string]string{"hello": "world"})
+res, _ := client.PutRecord(context.Background(), &firehose.PutRecordInput{
+    DeliveryStreamName: aws.String("my-stream"),
+    Record:             &types.Record{Data: data},
+})
+fmt.Println(res.RecordId)
+
+// Describe / delete
+client.DescribeDeliveryStream(context.Background(), &firehose.DescribeDeliveryStreamInput{
+    DeliveryStreamName: aws.String("my-stream"),
+})
+client.DeleteDeliveryStream(context.Background(), &firehose.DeleteDeliveryStreamInput{
+    DeliveryStreamName: aws.String("my-stream"),
+})`,
     },
   ])
 

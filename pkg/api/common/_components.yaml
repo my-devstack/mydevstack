@@ -91,7 +91,7 @@ components:
         region: us-east-1
         emulator: localstack
         github_repo: https://github.com/my-devstack/mydevstack
-        latestVersion: v1.20.0
+        latestVersion: v1.20.1
         read_only_mode: false
         mcp_enabled: true
         mcp_status: running

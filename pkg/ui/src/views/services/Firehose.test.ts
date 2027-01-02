@@ -104,12 +104,18 @@ const EmptyStateStub = {
     '<div data-testid="empty-state"><span data-testid="empty-title">{{ title }}</span><button data-testid="empty-action" @click="$emit(\'action\')">{{ actionLabel }}</button></div>',
 }
 
+const CodeSnippetStub = {
+  name: 'CodeSnippet',
+  props: ['snippets', 'title', 'defaultTab', 'disableHighlight'],
+  template: '<div data-testid="code-snippet" />',
+}
+
 const stubs = {
   FirehoseCreateModal: FirehoseCreateModalStub,
   FirehoseStreamDetailModal: FirehoseStreamDetailModalStub,
   ConfirmModal: ConfirmModalStub,
   EmptyState: EmptyStateStub,
-  CodeSnippet: true,
+  CodeSnippet: CodeSnippetStub,
   FireIcon: true,
   ArrowPathIcon: true,
   PlusIcon: true,
@@ -339,5 +345,46 @@ describe('Firehose.vue', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.findComponent({ name: 'CodeSnippet' }).exists()).toBe(true)
+  })
+
+  it('passes 4 language snippets to CodeSnippet with aws-cli default tab', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    const snippet = wrapper.findComponent(CodeSnippetStub)
+    expect(snippet.exists()).toBe(true)
+    expect(snippet.props('title')).toBe('Usage Examples')
+    expect(snippet.props('defaultTab')).toBe('aws-cli')
+    expect(snippet.props('disableHighlight')).toBe(true)
+
+    const snippets = snippet.props('snippets') as { language: string; label: string; code: string }[]
+    expect(snippets).toHaveLength(4)
+    expect(snippets.map((s) => s.language)).toEqual(['aws-cli', 'javascript', 'python', 'go'])
+    expect(snippets.map((s) => s.label)).toEqual(['AWS CLI', 'JavaScript', 'Python', 'Go'])
+    expect(snippets.map((s) => s.label)).not.toContain('PutRecord')
+    expect(snippets.map((s) => s.label)).not.toContain('Verify in S3')
+  })
+
+  it('Usage Examples renders 4 language tabs and switching changes the code', async () => {
+    const { CodeSnippet: _ignored, ...rest } = stubs
+    const wrapper = mount(Firehose, { global: { stubs: rest } })
+    await flushPromises()
+
+    const labels = ['AWS CLI', 'JavaScript', 'Python', 'Go']
+    const tabs = wrapper
+      .findAll('button')
+      .filter((b) => labels.includes(b.text().trim()))
+    expect(tabs.map((b) => b.text().trim())).toEqual(labels)
+
+    const codeEl = () => wrapper.find('pre code')
+    expect(codeEl().text()).toContain('aws firehose list-delivery-streams')
+
+    await tabs[1].trigger('click')
+    expect(codeEl().text()).toContain('ListDeliveryStreamsCommand')
+
+    await tabs[2].trigger('click')
+    expect(codeEl().text()).toContain('list_delivery_streams')
+
+    await tabs[3].trigger('click')
+    expect(codeEl().text()).toContain('ListDeliveryStreams')
   })
 })

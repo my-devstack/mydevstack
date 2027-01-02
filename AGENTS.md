@@ -224,7 +224,7 @@ Full workflow in `ADDING_SERVICES.md` (contract + generated + backend + MCP tool
    - `pkg/proxy/internal/adapters/mcp/<service>.go` + `<service>_test.go` — typed JSON schemas + annotations delegating to `internal/mcp`.
    - Register in `mcpServiceRegistrations` (single slice in `pkg/proxy/internal/application/mcp_registrations.go`); update `pkg/proxy/internal/mcp/service_coverage_test.go` and `pkg/proxy/internal/adapters/mcp/registration_test.go` (per-service count + 421-tool global total).
    - Add the service's tool table to `docs/mcp.md`; run `go test ./pkg/proxy/internal/mcp/...` and keep project coverage **>= 90%**; QA smoke expects updated tool counts and one read + one mutating call per service.
-   - MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) tracks the OpenAPI/release version (currently `1.20.0`).
+   - MCP `serverInfo.version` (`pkg/proxy/internal/adapters/mcp/server.go` `ServerVersion`) tracks the OpenAPI/release version (currently `1.20.1`).
 5. Backend unit/integration tests + gates (`make gen-api-check`, `make spec-parity`, `go test ./pkg/proxy/...`, `make lint-proxy`); commit bundle + `v1.go`
 
 Frontend:

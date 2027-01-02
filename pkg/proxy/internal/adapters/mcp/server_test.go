@@ -242,7 +242,7 @@ func TestServer_RunServeAndCancel(t *testing.T) {
 }
 
 func TestServerVersion_MatchesOpenAPISpec(t *testing.T) {
-	const want = "1.20.0"
+	const want = "1.20.1"
 	if ServerVersion != want {
 		t.Fatalf("ServerVersion = %q, want %q", ServerVersion, want)
 	}

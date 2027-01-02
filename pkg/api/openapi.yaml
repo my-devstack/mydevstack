@@ -5609,7 +5609,7 @@ components:
         emulator: localstack
         endpoint_url: http://localhost:4566
         github_repo: https://github.com/my-devstack/mydevstack
-        latestVersion: v1.20.0
+        latestVersion: v1.20.1
         mcp_enabled: true
         mcp_endpoint: http://127.0.0.1:8082/mcp
         mcp_status: running
@@ -13474,7 +13474,7 @@ info:
     name: MIT
     url: https://github.com/my-devstack/mydevstack/blob/main/LICENSE
   title: MyDevStack AWS Proxy API
-  version: 1.20.0
+  version: 1.20.1
 openapi: 3.0.0
 paths:
   /apigateway/apis:

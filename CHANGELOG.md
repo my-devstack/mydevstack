@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.20.1] - 2027-01-02
+
+### Changed
+- **OpenAPI spec version** — bumped to `1.20.1` (bundle + generated `v1.go` regenerated)
+- **MCP server version** — `ServerVersion` set to `1.20.1`, aligned with OpenAPI `info.version` and release version
+
+### Fixed
+- **Firehose UI Usage Examples** (B-42) — now shows 4 language tabs (AWS CLI, JavaScript, Python, Go) with equivalent list/create/put-record/describe/delete snippets, replacing operation-type tabs (PutRecord / Verify in S3) and adding the missing Go example
+
 ## [1.20.0] - 2027-01-01
 
 ### Added
